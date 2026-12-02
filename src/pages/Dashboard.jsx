@@ -1,10 +1,13 @@
 // src/pages/Dashboard.jsx
-import React, { useState, useEffect } from 'react';
+import { describeUpdate, useMonitor } from '../services/useMonitor';
 import { Activity, AlertTriangle, BatteryCharging, BatteryWarning, CheckCircle } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
-const Dashboard = () => {
-  const [stats, setStats] = useState({ total: 12, active: 8, damaged: 1, overloaded: 2, empty: 1 });
+const Dashboard = ({ token, onUnauthorized }) => {
+  const { data, error } = useMonitor('/admin/stations', token, onUnauthorized);
+  const count = (...statuses) => data?.filter(station => statuses.includes(String(station.status).toLowerCase())).length ?? '—';
+  const stats = { total: data?.length ?? '—', active: count('charging'), damaged: count('damaged'), overloaded: count('overloaded') };
+  const latest = data?.map(station => station.updatedAt).filter(Boolean).sort().at(-1);
 
   // Dữ liệu biểu đồ điện năng tiêu thụ giả lập
   const powerData = [
@@ -25,10 +28,11 @@ const Dashboard = () => {
       <div className="flex justify-between items-center mb-8">
         <h1 className="text-3xl font-bold text-gray-800">Bảng Điều Khiển Hệ Thống</h1>
         <div className="bg-white px-4 py-2 rounded-lg shadow-sm text-sm font-medium text-gray-500">
-          Cập nhật lần cuối: Vừa xong
+          {describeUpdate(latest)}
         </div>
       </div>
 
+      {error && <p role="alert">{error}</p>}
       {/* 4 Cards Tổng Quan */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         <div className="bg-white p-6 rounded-2xl shadow-sm border-b-4 border-blue-500 flex justify-between items-center hover:shadow-md transition">
@@ -52,7 +56,7 @@ const Dashboard = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Biểu đồ tiêu thụ điện (Bên trái, chiếm 2 phần) */}
         <div className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm">
-          <h2 className="text-lg font-bold text-gray-800 mb-6">Điện năng tiêu thụ 7 ngày qua (kWh)</h2>
+          <h2 className="text-lg font-bold text-gray-800 mb-6">Điện năng tiêu thụ 7 ngày qua (dữ liệu mẫu)</h2>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={powerData}>
@@ -68,7 +72,7 @@ const Dashboard = () => {
 
         {/* Lịch sử giao dịch mới nhất (Bên phải, chiếm 1 phần) */}
         <div className="bg-white p-6 rounded-2xl shadow-sm">
-          <h2 className="text-lg font-bold text-gray-800 mb-6">Giao dịch gần đây</h2>
+          <h2 className="text-lg font-bold text-gray-800 mb-6">Giao dịch gần đây (dữ liệu mẫu)</h2>
           <div className="space-y-5">
             {recentLogs.map((log, index) => (
               <div key={index} className="flex items-start pb-4 border-b border-gray-100 last:border-0 last:pb-0">

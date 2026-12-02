@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { Zap, AlertTriangle, ShieldCheck, Settings2 } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, ShieldCheck, Settings2 } from 'lucide-react';
 
 const LoadBalancing = () => {
   const [maxGridCurrent, setMaxGridCurrent] = useState(40); // Tối đa 40A
-  const [currentTotalLoad, setCurrentTotalLoad] = useState(32.5); // Đang dùng 32.5A
+  const currentTotalLoad = 32.5; // Đang dùng 32.5A
   const [isDLBEnabled, setIsDLBEnabled] = useState(true);
 
   // Giả lập danh sách các trạm đang sạc
@@ -18,7 +18,7 @@ const LoadBalancing = () => {
   const handleSaveConfig = (e) => {
     e.preventDefault();
     // TODO: Cập nhật biến maxGridCurrent và trạng thái DLB lên Firebase
-    alert(`Đã cập nhật cấu hình: Giới hạn tổng ${maxGridCurrent}A.`);
+    alert(`Giới hạn trong mô phỏng: ${maxGridCurrent}A.`);
   };
 
   const handleTriggerDLB = () => {
@@ -26,12 +26,13 @@ const LoadBalancing = () => {
     const newAllowed = (maxGridCurrent / activeStations.length).toFixed(1);
     const updatedStations = activeStations.map(st => ({ ...st, allowedCurrent: newAllowed }));
     setActiveStations(updatedStations);
-    alert(`Đã ép dòng điện mỗi trạm xuống ${newAllowed}A để chống sập nguồn!`);
+    alert(`Dòng phân bổ trong mô phỏng: ${newAllowed} A mỗi trạm.`);
   };
 
   return (
     <div className="p-8">
       <h1 className="text-3xl font-bold text-gray-800 mb-8">Quản Lý Cân Bằng Tải (DLB)</h1>
+      <p className="mb-4">Mô phỏng cân bằng tải tại giao diện.</p>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 mb-8">
         {/* Cấu hình Lưới điện */}

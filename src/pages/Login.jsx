@@ -1,24 +1,27 @@
 // src/pages/Login.jsx
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { api } from '../services/api';
 import { Lock, Mail, Zap } from 'lucide-react';
 
 const Login = ({ onLoginSuccess }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const navigate = useNavigate();
+  const [pending, setPending] = useState(false);
 
-  const handleLogin = (e) => {
-    e.preventDefault();
+  const handleLogin = async (event) => {
+    event.preventDefault();
     setError('');
-
-    // TODO: Sau này thay bằng Firebase Authentication
-    if (email === 'admin@gmail.com' && password === '123456') {
-      onLoginSuccess();
-      navigate('/'); // Đăng nhập thành công thì chuyển về trang Tổng quan
-    } else {
-      setError('Email hoặc mật khẩu không chính xác!');
+    setPending(true);
+    try {
+      const { token } = await api('/auth/login', { method: 'POST', body: { email, password } });
+      const { data: user } = await api('/me', { token });
+      if (user.role !== 'admin') throw new Error('Tài khoản không có quyền quản trị.');
+      onLoginSuccess(token);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setPending(false);
     }
   };
 
@@ -37,7 +40,7 @@ const Login = ({ onLoginSuccess }) => {
           <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Đăng Nhập</h2>
 
           {error && (
-            <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm font-semibold mb-4 text-center">
+            <div role="alert" className="bg-red-50 text-red-600 p-3 rounded-lg text-sm font-semibold mb-4 text-center">
               {error}
             </div>
           )}
@@ -75,9 +78,10 @@ const Login = ({ onLoginSuccess }) => {
 
             <button
               type="submit"
+              disabled={pending}
               className="w-full bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700 transition duration-200 mt-4"
             >
-              Đăng Nhập
+              {pending ? 'Đang đăng nhập…' : 'Đăng Nhập'}
             </button>
           </form>
         </div>

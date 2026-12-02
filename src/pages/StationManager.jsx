@@ -1,60 +1,78 @@
 // src/pages/StationManager.jsx
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Filter, Trash2, Edit } from 'lucide-react';
+import { api } from '../services/api';
+import { describeUpdate, useMonitor } from '../services/useMonitor';
 
-const StationManager = () => {
+const StationManager = ({ token, onUnauthorized }) => {
   const [stationName, setStationName] = useState('');
   const [location, setLocation] = useState('');
-  const [hardwareId, setHardwareId] = useState('');
-
-  // State cho Tìm kiếm và Lọc
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const [mutationError, setMutationError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const { data, error } = useMonitor('/admin/stations', token, onUnauthorized, revision);
+  const stations = data || [];
 
-  const [stations, setStations] = useState([
-    { id: 1, name: 'Trạm A1 - IUH', location: 'Nhà xe khu V', hardwareId: 'ESP32_001', status: 'Active' },
-    { id: 2, name: 'Trạm A2 - IUH', location: 'Nhà xe khu V', hardwareId: 'ESP32_002', status: 'Overloaded' },
-    { id: 3, name: 'Trạm B1 - IUH', location: 'Cổng chính', hardwareId: 'ESP8266_003', status: 'Damaged' },
-  ]);
+  function selectStation(station) {
+    setEditingId(station?.id ?? null);
+    setStationName(station?.name ?? '');
+    setLocation(station?.location ?? '');
+    setLatitude(station?.latitude ?? '');
+    setLongitude(station?.longitude ?? '');
+  }
 
-  const handleAddStation = (e) => {
-    e.preventDefault();
-    const newStation = {
-      id: Date.now(),
-      name: stationName,
-      location: location,
-      hardwareId: hardwareId,
-      status: 'Active'
-    };
-    setStations([...stations, newStation]);
-    alert("Đã thêm trạm sạc thành công!");
-    setStationName(''); setLocation(''); setHardwareId('');
-  };
-
-  const handleDelete = (id) => {
-    if (window.confirm("Bạn có chắc chắn muốn xóa trạm sạc này khỏi hệ thống?")) {
-      setStations(stations.filter(station => station.id !== id));
+  async function save(path, options) {
+    setSaving(true);
+    setMutationError('');
+    try {
+      await api(path, { ...options, token });
+      setRevision(value => value + 1);
+      return true;
+    } catch (error) {
+      if ([401, 403].includes(error.status)) onUnauthorized();
+      else setMutationError(error.message);
+      return false;
+    } finally {
+      setSaving(false);
     }
-  };
+  }
 
-  // Logic Lọc và Tìm kiếm dữ liệu
+  async function handleSave(event) {
+    event.preventDefault();
+    const path = editingId ? `/admin/stations/${encodeURIComponent(editingId)}` : '/admin/stations';
+    const body = { name: stationName, location, latitude: Number(latitude), longitude: Number(longitude) };
+    if (await save(path, { method: editingId ? 'PUT' : 'POST', body })) selectStation(null);
+  }
+
+  async function handleDelete(id) {
+    if (window.confirm('Bạn có chắc chắn muốn xóa trạm sạc này?')) {
+      const deleted = await save(`/admin/stations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (deleted && editingId === id) selectStation(null);
+    }
+  }
+
   const filteredStations = stations.filter(station => {
-    const matchSearch = station.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      station.hardwareId.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchStatus = statusFilter === 'All' || station.status === statusFilter;
-    return matchSearch && matchStatus;
+    const term = searchTerm.toLowerCase();
+    const matchSearch = [station.name, station.hardware_id].some(value => String(value ?? '').toLowerCase().includes(term));
+    return matchSearch && (statusFilter === 'All' || station.status === statusFilter);
   });
 
   return (
     <div className="p-8">
       <h1 className="text-3xl font-bold text-gray-800 mb-8">Quản Lý Trạm Sạc</h1>
 
+      {(error || mutationError) && <p role="alert" className="mb-4 text-red-700">{mutationError || error}</p>}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
         {/* Cột trái: Form thêm trạm */}
         <div className="bg-white p-6 rounded-xl shadow-sm h-fit">
-          <h2 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Thêm Trạm Mới</h2>
-          <form onSubmit={handleAddStation} className="space-y-4">
+          <h2 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2">{editingId ? 'Sửa thông tin trạm' : 'Thêm trạm mới'}</h2>
+          <form onSubmit={handleSave} className="space-y-4">
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1">Tên Trạm</label>
               <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={stationName} onChange={(e) => setStationName(e.target.value)} required placeholder="VD: Trạm Sạc C1" />
@@ -63,13 +81,16 @@ const StationManager = () => {
               <label className="block text-sm font-semibold text-gray-700 mb-1">Vị trí lắp đặt</label>
               <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={location} onChange={(e) => setLocation(e.target.value)} required placeholder="Khu vực..." />
             </div>
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Hardware ID (Mạch điều khiển)</label>
-              <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={hardwareId} onChange={(e) => setHardwareId(e.target.value)} required placeholder="MAC / ID Thiết bị" />
-            </div>
-            <button type="submit" className="w-full bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700 transition">
-              + Tạo Trạm Cứng
+            <label className="block">Vĩ độ
+              <input type="number" step="any" min="-90" max="90" className="w-full rounded border p-2" value={latitude} onChange={e => setLatitude(e.target.value)} required />
+            </label>
+            <label className="block">Kinh độ
+              <input type="number" step="any" min="-180" max="180" className="w-full rounded border p-2" value={longitude} onChange={e => setLongitude(e.target.value)} required />
+            </label>
+            <button type="submit" disabled={saving} className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
+              {editingId ? 'Lưu thông tin' : 'Tạo trạm'}
             </button>
+            {editingId && <button type="button" onClick={() => selectStation(null)}>Hủy chỉnh sửa</button>}
           </form>
         </div>
 
@@ -119,7 +140,7 @@ const StationManager = () => {
                   <tr key={station.id} className="hover:bg-gray-50 transition-colors">
                     <td className="p-4 font-medium text-gray-800">{station.name}</td>
                     <td className="p-4 text-gray-600">{station.location}</td>
-                    <td className="p-4 text-gray-500 text-sm font-mono">{station.hardwareId}</td>
+                    <td className="p-4 text-gray-500 text-sm font-mono">{station.hardware_id || '—'}</td>
                     <td className="p-4">
                       <span className={`px-3 py-1 rounded-full text-xs font-bold ${station.status === 'Active' ? 'bg-green-100 text-green-700' :
                           station.status === 'Overloaded' ? 'bg-orange-100 text-orange-700' :
@@ -127,22 +148,23 @@ const StationManager = () => {
                         }`}>
                         {station.status}
                       </span>
+                      <p className="mt-1 text-xs text-gray-500">{describeUpdate(station.updatedAt)}</p>
                     </td>
                     <td className="p-4 flex items-center justify-center space-x-2">
-                      <Link to={`/stations/${station.id}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">
-                        Live
+                      <Link to={`/stations/${encodeURIComponent(station.id)}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">
+                        Xem trụ và phiên
                       </Link>
-                      <button className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
+                      <button aria-label="Sửa trạm" disabled={saving} onClick={() => selectStation(station)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
                         <Edit size={18} />
                       </button>
-                      <button onClick={() => handleDelete(station.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
+                      <button aria-label="Xóa trạm" disabled={saving} onClick={() => handleDelete(station.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
                         <Trash2 size={18} />
                       </button>
                     </td>
                   </tr>
                 )) : (
                   <tr>
-                    <td colSpan="5" className="p-8 text-center text-gray-500">Không tìm thấy trạm sạc nào phù hợp.</td>
+                    <td colSpan="5" className="p-8 text-center text-gray-500">{!data && !error ? 'Đang tải trạm…' : 'Không tìm thấy trạm phù hợp.'}</td>
                   </tr>
                 )}
               </tbody>

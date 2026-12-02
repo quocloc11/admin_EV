@@ -1,5 +1,5 @@
 // src/App.jsx
-import React, { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 
 // --- IMPORT CÁC TRANG (PAGES) ---
@@ -14,7 +14,6 @@ import TransactionHistory from './pages/TransactionHistory';
 import UsersRFID from './pages/UsersRFID';
 import Billing from './pages/Billing';
 import Settings from './pages/Settings';
-import { pushMockDataToFirestore } from './seedData';
 
 // --- IMPORT ICONS CỦA LUCIDE-REACT ---
 import {
@@ -42,23 +41,14 @@ const SidebarItem = ({ to, icon, label }) => {
 };
 
 function App() {
-  // 1. LUÔN ĐẶT CÁC HOOK Ở TRÊN CÙNG (Không vi phạm Rules of Hooks)
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [token, setToken] = useState(null);
+  const handleLogout = useCallback(() => setToken(null), []);
 
-  useEffect(() => {
-    pushMockDataToFirestore();
-  }, []);
-
-  const handleLogout = () => {
-    setIsAuthenticated(false);
-  };
-
-  // 2. CÂU LỆNH ĐIỀU KIỆN ĐẶT SAU CÁC HOOK
-  if (!isAuthenticated) {
+  if (!token) {
     return (
       <Router>
         <Routes>
-          <Route path="/login" element={<Login onLoginSuccess={() => setIsAuthenticated(true)} />} />
+          <Route path="/login" element={<Login onLoginSuccess={setToken} />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </Router>
@@ -110,10 +100,10 @@ function App() {
         {/* --- MAIN CONTENT (NỘI DUNG CHÍNH) --- */}
         <main className="flex-1 overflow-y-auto bg-[#F4F7FE]">
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/map" element={<MapMonitor />} />
-            <Route path="/stations" element={<StationManager />} />
-            <Route path="/stations/:id" element={<LiveMonitor />} />
+            <Route path="/" element={<Dashboard token={token} onUnauthorized={handleLogout} />} />
+            <Route path="/map" element={<MapMonitor token={token} onUnauthorized={handleLogout} />} />
+            <Route path="/stations" element={<StationManager token={token} onUnauthorized={handleLogout} />} />
+            <Route path="/stations/:id" element={<LiveMonitor token={token} onUnauthorized={handleLogout} />} />
             <Route path="/dlb" element={<LoadBalancing />} />
             <Route path="/errors" element={<ErrorLogs />} />
             <Route path="/users" element={<UsersRFID />} />
