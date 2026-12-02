@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 
-export function useMonitor(path, token, onUnauthorized, revision = 0) {
+export function useMonitor(path, token, onUnauthorized, revision = 0, interval = 10000) {
   const [result, setResult] = useState({ path: null, data: null, error: '' });
 
   useEffect(() => {
@@ -18,7 +18,7 @@ export function useMonitor(path, token, onUnauthorized, revision = 0) {
           path, data: previous.path === path ? previous.data : null, error: error.message,
         }));
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(refresh, 10000);
+        if (!controller.signal.aborted && interval !== null) timer = setTimeout(refresh, interval);
       }
     }
     refresh();
@@ -26,7 +26,7 @@ export function useMonitor(path, token, onUnauthorized, revision = 0) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [path, token, onUnauthorized, revision]);
+  }, [path, token, onUnauthorized, revision, interval]);
 
   return result.path === path ? result : { data: null, error: '' };
 }

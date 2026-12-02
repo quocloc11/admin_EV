@@ -107,8 +107,8 @@ function App() {
             <Route path="/dlb" element={<LoadBalancing />} />
             <Route path="/errors" element={<ErrorLogs />} />
             <Route path="/users" element={<UsersRFID />} />
-            <Route path="/transactions" element={<TransactionHistory />} />
-            <Route path="/billing" element={<Billing />} />
+            <Route path="/transactions" element={<TransactionHistory token={token} onUnauthorized={handleLogout} />} />
+            <Route path="/billing" element={<Billing token={token} onUnauthorized={handleLogout} />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
