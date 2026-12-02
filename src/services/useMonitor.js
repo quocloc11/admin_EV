@@ -5,6 +5,7 @@ export function useMonitor(path, token, onUnauthorized, revision = 0, interval =
   const [result, setResult] = useState({ path: null, data: null, error: '' });
 
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
     let timer;
     async function refresh() {

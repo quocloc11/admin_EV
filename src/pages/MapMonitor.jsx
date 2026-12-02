@@ -51,7 +51,7 @@ const MapMonitor = ({ token, onUnauthorized }) => {
                 <div className="text-center p-1">
                   <h3 className="font-bold text-lg text-gray-800">{station.name}</h3>
                   <p className="text-sm text-gray-600 mb-2">Trạng thái: <span className="font-bold">{station.status}</span></p>
-                  <Link to={`/stations/${encodeURIComponent(station.id)}`} className="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-sm font-bold inline-block mt-1">
+                  <Link to={`/admin/stations/${encodeURIComponent(station.id)}`} className="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-sm font-bold inline-block mt-1">
                     Xem chi tiết
                   </Link>
                 </div>

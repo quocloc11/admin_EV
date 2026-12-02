@@ -1,15 +1,28 @@
-const baseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api').replace(/\/$/, '');
+import { API_URL } from './apiConfig';
 
 export async function api(path, { token, body, method = 'GET', signal } = {}) {
-  const response = await fetch(baseUrl + path, {
-    method, signal,
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const payload = await response.json().catch(() => ({}));
+  const timeout = AbortSignal.timeout(10000);
+  let response;
+  let payload;
+  try {
+    response = await fetch(API_URL + path, {
+      method, signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    payload = await response.json().catch(error => {
+      if (error instanceof SyntaxError) return {};
+      throw error;
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Error(timeout.aborted
+      ? 'Máy chủ phản hồi quá chậm. Vui lòng thử lại.'
+      : 'Không kết nối được máy chủ. Hãy kiểm tra mạng và địa chỉ VITE_API_URL.', { cause: error });
+  }
   if (!response.ok) {
     const error = new Error(payload.message || `Yêu cầu thất bại (${response.status})`);
     error.status = response.status;

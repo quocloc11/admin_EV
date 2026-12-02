@@ -4,6 +4,7 @@ import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } f
 
 // --- IMPORT CÁC TRANG (PAGES) ---
 import Login from './pages/Login';
+import UserPortal from './pages/UserPortal';
 import Dashboard from './pages/Dashboard';
 import MapMonitor from './pages/MapMonitor';
 import StationManager from './pages/StationManager';
@@ -40,24 +41,21 @@ const SidebarItem = ({ to, icon, label }) => {
   );
 };
 
-function App() {
+function AdminPortal() {
   const [token, setToken] = useState(null);
   const handleLogout = useCallback(() => setToken(null), []);
 
   if (!token) {
     return (
-      <Router>
         <Routes>
-          <Route path="/login" element={<Login onLoginSuccess={setToken} />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="login" element={<Login admin onLoginSuccess={setToken} />} />
+          <Route path="*" element={<Navigate to="/admin/login" replace />} />
         </Routes>
-      </Router>
     );
   }
 
   // Nếu ĐÃ đăng nhập, hiển thị giao diện Admin
   return (
-    <Router>
       <div className="flex h-screen bg-gray-100 overflow-hidden">
 
         {/* --- SIDEBAR MENU --- */}
@@ -69,19 +67,19 @@ function App() {
           <div className="overflow-y-auto flex-1">
             <nav className="p-4 space-y-1 mt-2">
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-3 mt-4">Hệ Thống</p>
-              <SidebarItem to="/" icon={<LayoutDashboard size={18} />} label="Tổng Quan" />
-              <SidebarItem to="/map" icon={<Map size={18} />} label="Bản Đồ Trạm Sạc" />
-              <SidebarItem to="/stations" icon={<PlugZap size={18} />} label="Quản Lý Thiết Bị" />
-              <SidebarItem to="/dlb" icon={<ServerCrash size={18} />} label="Cân Bằng Tải (DLB)" />
-              <SidebarItem to="/errors" icon={<AlertOctagon size={18} />} label="Cảnh Báo Lỗi" />
+              <SidebarItem to="/admin" icon={<LayoutDashboard size={18} />} label="Tổng Quan" />
+              <SidebarItem to="/admin/map" icon={<Map size={18} />} label="Bản Đồ Trạm Sạc" />
+              <SidebarItem to="/admin/stations" icon={<PlugZap size={18} />} label="Quản Lý Thiết Bị" />
+              <SidebarItem to="/admin/dlb" icon={<ServerCrash size={18} />} label="Cân Bằng Tải (DLB)" />
+              <SidebarItem to="/admin/errors" icon={<AlertOctagon size={18} />} label="Cảnh Báo Lỗi" />
 
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-3 mt-6">Vận Hành</p>
-              <SidebarItem to="/transactions" icon={<FileText size={18} />} label="Lịch Sử Giao Dịch" />
-              <SidebarItem to="/users" icon={<Users size={18} />} label="Người Dùng & RFID" />
-              <SidebarItem to="/billing" icon={<CreditCard size={18} />} label="Thống Kê Doanh Thu" />
+              <SidebarItem to="/admin/transactions" icon={<FileText size={18} />} label="Lịch Sử Giao Dịch" />
+              <SidebarItem to="/admin/users" icon={<Users size={18} />} label="Người Dùng & RFID" />
+              <SidebarItem to="/admin/billing" icon={<CreditCard size={18} />} label="Thống Kê Doanh Thu" />
 
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-3 mt-6">Cài Đặt</p>
-              <SidebarItem to="/settings" icon={<SettingsIcon size={18} />} label="Cấu Hình Hệ Thống" />
+              <SidebarItem to="/admin/settings" icon={<SettingsIcon size={18} />} label="Cấu Hình Hệ Thống" />
             </nav>
           </div>
 
@@ -100,23 +98,27 @@ function App() {
         {/* --- MAIN CONTENT (NỘI DUNG CHÍNH) --- */}
         <main className="flex-1 overflow-y-auto bg-[#F4F7FE]">
           <Routes>
-            <Route path="/" element={<Dashboard token={token} onUnauthorized={handleLogout} />} />
-            <Route path="/map" element={<MapMonitor token={token} onUnauthorized={handleLogout} />} />
-            <Route path="/stations" element={<StationManager token={token} onUnauthorized={handleLogout} />} />
-            <Route path="/stations/:id" element={<LiveMonitor token={token} onUnauthorized={handleLogout} />} />
-            <Route path="/dlb" element={<LoadBalancing />} />
-            <Route path="/errors" element={<ErrorLogs />} />
-            <Route path="/users" element={<UsersRFID />} />
-            <Route path="/transactions" element={<TransactionHistory token={token} onUnauthorized={handleLogout} />} />
-            <Route path="/billing" element={<Billing token={token} onUnauthorized={handleLogout} />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route index element={<Dashboard token={token} onUnauthorized={handleLogout} />} />
+            <Route path="map" element={<MapMonitor token={token} onUnauthorized={handleLogout} />} />
+            <Route path="stations" element={<StationManager token={token} onUnauthorized={handleLogout} />} />
+            <Route path="stations/:id" element={<LiveMonitor token={token} onUnauthorized={handleLogout} />} />
+            <Route path="dlb" element={<LoadBalancing />} />
+            <Route path="errors" element={<ErrorLogs token={token} onUnauthorized={handleLogout} />} />
+            <Route path="users" element={<UsersRFID token={token} onUnauthorized={handleLogout} />} />
+            <Route path="transactions" element={<TransactionHistory token={token} onUnauthorized={handleLogout} />} />
+            <Route path="billing" element={<Billing token={token} onUnauthorized={handleLogout} />} />
+            <Route path="settings" element={<Settings />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </main>
 
       </div>
-    </Router>
   );
 }
 
-export default App;
+export default function App() {
+  return <Router><Routes>
+    <Route path="/admin/*" element={<AdminPortal />} />
+    <Route path="/*" element={<UserPortal />} />
+  </Routes></Router>;
+}

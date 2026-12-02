@@ -8,6 +8,7 @@ import { describeUpdate, useMonitor } from '../services/useMonitor';
 const StationManager = ({ token, onUnauthorized }) => {
   const [stationName, setStationName] = useState('');
   const [location, setLocation] = useState('');
+  const [price, setPrice] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [editingId, setEditingId] = useState(null);
@@ -23,6 +24,7 @@ const StationManager = ({ token, onUnauthorized }) => {
     setEditingId(station?.id ?? null);
     setStationName(station?.name ?? '');
     setLocation(station?.location ?? '');
+    setPrice(station?.price_per_kwh ?? '');
     setLatitude(station?.latitude ?? '');
     setLongitude(station?.longitude ?? '');
   }
@@ -46,7 +48,7 @@ const StationManager = ({ token, onUnauthorized }) => {
   async function handleSave(event) {
     event.preventDefault();
     const path = editingId ? `/admin/stations/${encodeURIComponent(editingId)}` : '/admin/stations';
-    const body = { name: stationName, location, latitude: Number(latitude), longitude: Number(longitude) };
+    const body = { name: stationName, location, latitude: Number(latitude), longitude: Number(longitude), ...(price !== '' ? { price_per_kwh: Number(price) } : {}) };
     if (await save(path, { method: editingId ? 'PUT' : 'POST', body })) selectStation(null);
   }
 
@@ -87,7 +89,10 @@ const StationManager = ({ token, onUnauthorized }) => {
             <label className="block">Kinh độ
               <input type="number" step="any" min="-180" max="180" className="w-full rounded border p-2" value={longitude} onChange={e => setLongitude(e.target.value)} required />
             </label>
-            <button type="submit" disabled={saving} className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
+            <label className="block">Đơn giá (VND/kWh)
+              <input type="number" min="1" step="1" className="w-full rounded border p-2" value={price} onChange={e => setPrice(e.target.value)} />
+            </label>
+            <button type="submit"  disabled={saving} className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
               {editingId ? 'Lưu thông tin' : 'Tạo trạm'}
             </button>
             {editingId && <button type="button" onClick={() => selectStation(null)}>Hủy chỉnh sửa</button>}
@@ -151,7 +156,7 @@ const StationManager = ({ token, onUnauthorized }) => {
                       <p className="mt-1 text-xs text-gray-500">{describeUpdate(station.updatedAt)}</p>
                     </td>
                     <td className="p-4 flex items-center justify-center space-x-2">
-                      <Link to={`/stations/${encodeURIComponent(station.id)}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">
+                      <Link to={`/admin/stations/${encodeURIComponent(station.id)}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">
                         Xem trụ và phiên
                       </Link>
                       <button aria-label="Sửa trạm" disabled={saving} onClick={() => selectStation(station)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">

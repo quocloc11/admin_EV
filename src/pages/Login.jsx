@@ -1,9 +1,10 @@
 // src/pages/Login.jsx
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { api } from '../services/api';
 import { Lock, Mail, Zap } from 'lucide-react';
 
-const Login = ({ onLoginSuccess }) => {
+const Login = ({ onLoginSuccess, admin = false }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -16,7 +17,7 @@ const Login = ({ onLoginSuccess }) => {
     try {
       const { token } = await api('/auth/login', { method: 'POST', body: { email, password } });
       const { data: user } = await api('/me', { token });
-      if (user.role !== 'admin') throw new Error('Tài khoản không có quyền quản trị.');
+      if (admin && user.role !== 'admin') throw new Error('Tài khoản không có quyền quản trị.');
       onLoginSuccess(token);
     } catch (error) {
       setError(error.message);
@@ -32,8 +33,8 @@ const Login = ({ onLoginSuccess }) => {
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-blue-500/20 mb-4">
             <Zap className="text-blue-500" size={32} />
           </div>
-          <h1 className="text-3xl font-black text-white tracking-wider">EV <span className="text-blue-500">ADMIN</span></h1>
-          <p className="text-gray-400 mt-2 text-sm">Hệ thống quản lý trạm sạc điện</p>
+          <h1 className="text-3xl font-black text-white tracking-wider">EV <span className="text-blue-500">{admin ? 'ADMIN' : 'CHARGE'}</span></h1>
+          <p className="text-gray-400 mt-2 text-sm">{admin ? 'Quản lý trạm sạc điện' : 'Tra cứu trạm, ví và phiên sạc'}</p>
         </div>
 
         <div className="p-8">
@@ -47,13 +48,13 @@ const Login = ({ onLoginSuccess }) => {
 
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Email quản trị</label>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Email</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-3 text-gray-400" size={20} />
                 <input
                   type="email"
                   className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition"
-                  placeholder="admin@gmail.com"
+                  placeholder="ban@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -84,6 +85,7 @@ const Login = ({ onLoginSuccess }) => {
               {pending ? 'Đang đăng nhập…' : 'Đăng Nhập'}
             </button>
           </form>
+          <Link className="mt-4 block text-blue-700" to="/">Về trang người dùng</Link>
         </div>
       </div>
     </div>
