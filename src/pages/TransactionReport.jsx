@@ -21,16 +21,18 @@ function formatAmount(value) {
   return value == null ? '—' : currency.format(value);
 }
 
-function groupLabel(group, byCharger) {
-  const station = group.stationId ? `Trạm ${group.stationId}` : 'Trạm chưa xác định';
+function groupLabel(group, byCharger, stationNames, chargerCodes) {
+  const station = group.stationId ? (stationNames.get(group.stationId) || `Trạm ${group.stationId}`) : 'Trạm chưa xác định';
   if (!byCharger) return station;
-  const charger = group.chargerId ? `Trụ ${group.chargerId}` : 'Trụ chưa xác định';
+  const charger = group.chargerId ? `Trụ ${chargerCodes.get(group.chargerId) || group.chargerId}` : 'Trụ chưa xác định';
   return `${station} · ${charger}`;
 }
 
 export default function TransactionReport({ title, showRevenue = false, token, onUnauthorized }) {
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [query, setQuery] = useState('');
   const [revision, setRevision] = useState(0);
   const [filterError, setFilterError] = useState('');
@@ -38,8 +40,14 @@ export default function TransactionReport({ title, showRevenue = false, token, o
   const { data, error } = useMonitor('/admin/transaction-report' + query, token, onUnauthorized, revision, null);
   const displayedHeadings = showRevenue ? headings.filter(([key]) => key === 'chargingConfirmed') : headings;
   const displayedTransactions = data?.transactions.filter(tx => !showRevenue || tx.category === 'chargingConfirmed') || [];
+  const confirmed = data?.categories.chargingConfirmed;
+  const average = confirmed?.count ? Math.round(confirmed.amount / confirmed.count) : null;
+  const stations = useMonitor(showRevenue ? '/admin/stations' : null, token, onUnauthorized);
+  const chargers = useMonitor(showRevenue ? '/chargers' : null, token, onUnauthorized);
+  const stationNames = new Map(stations.data?.map(station => [station.id, station.name]));
+  const chargerCodes = new Map(chargers.data?.map(charger => [charger.id, charger.code]));
   const groups = data?.[byCharger ? 'byCharger' : 'byStation'] || [];
-  const chart = groups.map(group => ({ ...group, label: groupLabel(group, byCharger) }));
+  const chart = groups.map(group => ({ ...group, label: groupLabel(group, byCharger, stationNames, chargerCodes) }));
 
   function applyFilter(event) {
     event.preventDefault();
@@ -49,7 +57,13 @@ export default function TransactionReport({ title, showRevenue = false, token, o
       setFilterError('Nhập số nguyên VND không âm. Số tiền tối thiểu phải nhỏ hơn hoặc bằng tối đa.');
       return;
     }
+    if (fromDate && toDate && fromDate > toDate) {
+      setFilterError('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.');
+      return;
+    }
     const params = new URLSearchParams();
+    if (fromDate) params.set('fromDate', fromDate);
+    if (toDate) params.set('toDate', toDate);
     if (minAmount !== '') params.set('minAmount', minAmount);
     if (maxAmount !== '') params.set('maxAmount', maxAmount);
     setFilterError('');
@@ -58,6 +72,8 @@ export default function TransactionReport({ title, showRevenue = false, token, o
   }
 
   function clearFilter() {
+    setFromDate('');
+    setToDate('');
     setMinAmount('');
     setMaxAmount('');
     setFilterError('');
@@ -69,6 +85,12 @@ export default function TransactionReport({ title, showRevenue = false, token, o
     <section className="mx-auto max-w-7xl space-y-6 p-6 md:p-8">
       <h1 className="text-3xl font-bold text-slate-900">{title}</h1>
       <form onSubmit={applyFilter} className="flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
+        <label className="block text-sm font-medium">Từ ngày
+          <input type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} className="mt-1 block rounded border border-slate-300 p-2" />
+        </label>
+        <label className="block text-sm font-medium">Đến ngày
+          <input type="date" value={toDate} onChange={event => setToDate(event.target.value)} className="mt-1 block rounded border border-slate-300 p-2" />
+        </label>
         <label className="block text-sm font-medium">Tối thiểu (VND)
           <input type="text" inputMode="numeric" value={minAmount} onChange={event => setMinAmount(event.target.value)}
             className="mt-1 block w-44 rounded border border-slate-300 px-3 py-2" />
@@ -80,6 +102,7 @@ export default function TransactionReport({ title, showRevenue = false, token, o
         <button type="submit" className="rounded bg-blue-700 px-4 py-2 font-medium text-white">Áp dụng</button>
         <button type="button" onClick={clearFilter} className="rounded border border-slate-300 px-4 py-2">Xóa lọc</button>
       </form>
+      <p className="text-sm text-slate-600">Kỳ báo cáo theo giờ Việt Nam. Khoảng tiền áp dụng trên từng giao dịch.</p>
       {filterError && <p role="alert" className="text-red-700">{filterError}</p>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!data && !error && <p role="status">Đang tải báo cáo…</p>}
@@ -93,6 +116,10 @@ export default function TransactionReport({ title, showRevenue = false, token, o
               <dd className="text-sm text-slate-600">{data.categories[key].count} giao dịch</dd>
             </div>
           ))}
+          {showRevenue && <>
+            <div className="rounded-xl bg-white p-4 shadow-sm"><dt className="text-sm text-slate-600">Giao dịch sạc xác nhận</dt><dd className="text-xl font-semibold">{confirmed?.count ?? 0}</dd></div>
+            <div className="rounded-xl bg-white p-4 shadow-sm"><dt className="text-sm text-slate-600">Thực thu trung bình mỗi giao dịch</dt><dd className="text-xl font-semibold">{formatAmount(average)}</dd></div>
+          </>}
         </dl>
 
         {showRevenue && (
@@ -152,7 +179,7 @@ export default function TransactionReport({ title, showRevenue = false, token, o
                   <tr key={tx.id} className="border-t border-slate-100">
                     <th scope="row" className="p-2 font-medium">{tx.id}</th>
                     <td className="p-2">{categoryLabels[tx.category]}</td>
-                    <td className="p-2">{tx.stationId || '—'}</td><td className="p-2">{tx.chargerId || '—'}</td>
+                    <td className="p-2">{stationNames.get(tx.stationId) || tx.stationId || '—'}</td><td className="p-2">{chargerCodes.get(tx.chargerId) || tx.chargerId || '—'}</td>
                     <td className="p-2">{tx.date ? dateFormat.format(new Date(tx.date)) : '—'}</td>
                     <td className="p-2">{tx.status || '—'}</td><td className="p-2 tabular-nums">{formatAmount(tx.amount)}</td>
                   </tr>

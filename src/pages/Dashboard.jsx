@@ -22,6 +22,18 @@ export default function Dashboard({ token, onUnauthorized }) {
     ['Trụ đang sạc', chargers.data?.filter(charger => charger.status === 'charging').length],
     ['Trụ mất kết nối', chargers.data?.filter(charger => charger.status === 'offline').length],
   ];
+  const stationStats = new Map((stations.data || []).map(station => [station.id, {
+    id: station.id, name: station.name, total: 0, available: 0, charging: 0, attention: 0,
+  }]));
+  for (const charger of chargers.data || []) {
+    const row = stationStats.get(charger.stationId);
+    if (!row) continue;
+    row.total++;
+    if (charger.status === 'available') row.available++;
+    if (charger.status === 'charging') row.charging++;
+    if (['faulted', 'offline'].includes(charger.status)) row.attention++;
+  }
+  const stationRows = [...stationStats.values()].sort((a, b) => b.attention - a.attention);
   const selectStyle = 'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2';
 
   return (
@@ -36,6 +48,22 @@ export default function Dashboard({ token, onUnauthorized }) {
           <dt className="text-sm text-slate-600">{label}</dt><dd className="text-3xl font-bold">{value ?? '—'}</dd>
         </div>)}
       </dl>
+      <section className="space-y-3 rounded-xl bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="text-xl font-bold">Tình trạng từng trạm</h2>
+        {!stations.data || !chargers.data ? <p>{stations.error || chargers.error ? 'Chưa tải được trạng thái.' : 'Đang tải trạng thái…'}</p>
+          : stationRows.length === 0 ? <p>Chưa có trạm sạc.</p> : <div className="overflow-x-auto">
+            <table className="w-full whitespace-nowrap text-left text-sm">
+              <thead><tr className="border-b text-slate-600">
+                {['Trạm', 'Tổng trụ', 'Sẵn sàng', 'Đang sạc', 'Lỗi hoặc mất kết nối'].map(label => <th scope="col" key={label} className="p-2">{label}</th>)}
+              </tr></thead>
+              <tbody>{stationRows.map(row => <tr key={row.id} className="border-b border-slate-100">
+                <th scope="row" className="p-2 font-medium"><Link className="text-blue-700 underline" to={`/admin/stations/${encodeURIComponent(row.id)}`}>{row.name || row.id}</Link></th>
+                <td className="p-2">{row.total}</td><td className="p-2">{row.available}</td><td className="p-2">{row.charging}</td>
+                <td className={row.attention ? 'p-2 font-semibold text-red-700' : 'p-2'}>{row.attention}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
+      </section>
       <section className="space-y-4 rounded-xl bg-white p-4 shadow-sm sm:p-6">
         <h2 className="text-xl font-bold">Điện năng tiêu thụ</h2>
         <div className="grid gap-3 sm:grid-cols-3">

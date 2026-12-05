@@ -111,6 +111,7 @@ export default function UserPortal() {
     <header className="border-b bg-white"><nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-4 p-4">
       <Link to="/" className="font-black text-blue-700">EV CHARGE</Link>
       <Link to="/stations">Trạm sạc</Link><Link to="/wallet">Ví</Link><Link to="/history">Lịch sử</Link>
+      <a href="/app/" className="font-medium text-blue-700">Mở ứng dụng sạc trên Web</a>
       <Link to="/admin" className="ml-auto">Quản trị</Link>
       {token ? <button onClick={onUnauthorized}>Đăng xuất</button> : <Link to="/login">Đăng nhập</Link>}
     </nav></header>
