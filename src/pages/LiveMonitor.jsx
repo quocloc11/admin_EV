@@ -7,6 +7,7 @@ import { describeUpdate, useMonitor } from '../services/useMonitor';
 export default function LiveMonitor({ token, onUnauthorized }) {
   const { id } = useParams();
   const stationId = encodeURIComponent(id);
+  const [code, setCode] = useState('');
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -26,7 +27,8 @@ export default function LiveMonitor({ token, onUnauthorized }) {
     try {
       await api(path, { method, body, token });
       setRevision(value => value + 1);
-      setMessage(method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
+      if (body?.code) setCode('');
+      setMessage(body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
       else setActionError(error.message);
@@ -61,12 +63,19 @@ export default function LiveMonitor({ token, onUnauthorized }) {
   return (
     <section className="mx-auto max-w-5xl space-y-4 p-8">
       <Link to="/admin/stations" className="text-blue-700">← Danh sách trạm</Link>
-      <h1 className="text-3xl font-bold">{station?.name || id}</h1>
+      <h1 className="text-3xl font-bold">Trạm {station?.name || id}</h1>
       {station && <p>{station.status} · {describeUpdate(station.updatedAt)}</p>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
           {actionError && <p role="alert" className="text-red-700">{actionError}</p>}
       {message && <p role="status">{message}</p>}
       <h2 className="text-xl font-semibold">Trụ sạc {chargers.data ? `(${chargers.data.length})` : ''}</h2>
+      {station && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+        event.preventDefault();
+        if (code.trim()) mutate('/admin/stations/' + stationId + '/chargers', 'POST', { code: code.trim() });
+      }}>
+        <label>Mã trụ mới<input className="ml-2 rounded border p-2" value={code} onChange={event => setCode(event.target.value)} maxLength={40} required /></label>
+        <button type="submit" className="rounded bg-blue-700 px-3 py-2 text-white" disabled={pending || !code.trim()}>Thêm trụ</button>
+      </form>}
       {!chargers.data && !chargers.error && <p>Đang tải trụ sạc…</p>}
       {chargers.data?.length === 0 && <p>Chưa có trụ đăng ký.</p>}
       {chargers.data?.map(charger => (

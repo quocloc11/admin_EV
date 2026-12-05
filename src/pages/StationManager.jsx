@@ -19,6 +19,11 @@ const StationManager = ({ token, onUnauthorized }) => {
   const [statusFilter, setStatusFilter] = useState('All');
   const { data, error } = useMonitor('/admin/stations', token, onUnauthorized, revision);
   const stations = data || [];
+  const chargerInventory = useMonitor('/chargers', token, onUnauthorized, revision);
+  const chargerCounts = new Map();
+  for (const charger of chargerInventory.data || []) {
+    chargerCounts.set(charger.stationId, (chargerCounts.get(charger.stationId) || 0) + 1);
+  }
 
   function selectStation(station) {
     setEditingId(station?.id ?? null);
@@ -61,7 +66,7 @@ const StationManager = ({ token, onUnauthorized }) => {
 
   const filteredStations = stations.filter(station => {
     const term = searchTerm.toLowerCase();
-    const matchSearch = [station.name, station.hardware_id].some(value => String(value ?? '').toLowerCase().includes(term));
+    const matchSearch = [station.name, station.location].some(value => String(value ?? '').toLowerCase().includes(term));
     return matchSearch && (statusFilter === 'All' || station.status === statusFilter);
   });
 
@@ -108,7 +113,7 @@ const StationManager = ({ token, onUnauthorized }) => {
               <Search className="absolute left-3 top-2.5 text-gray-400" size={18} />
               <input
                 type="text"
-                placeholder="Tìm tên trạm, Hardware ID..."
+                placeholder="Tìm theo tên hoặc địa chỉ trạm"
                 className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg outline-none focus:border-blue-500"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -133,9 +138,9 @@ const StationManager = ({ token, onUnauthorized }) => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-gray-50 text-gray-600 text-sm uppercase">
-                  <th className="p-4 font-semibold">Tên Trạm</th>
+                  <th className="p-4 font-semibold">Tên trạm</th>
                   <th className="p-4 font-semibold">Vị trí</th>
-                  <th className="p-4 font-semibold">Hardware ID</th>
+                  <th className="p-4 font-semibold">Số trụ</th>
                   <th className="p-4 font-semibold">Trạng Thái</th>
                   <th className="p-4 font-semibold text-center">Thao Tác</th>
                 </tr>
@@ -145,7 +150,7 @@ const StationManager = ({ token, onUnauthorized }) => {
                   <tr key={station.id} className="hover:bg-gray-50 transition-colors">
                     <td className="p-4 font-medium text-gray-800">{station.name}</td>
                     <td className="p-4 text-gray-600">{station.location}</td>
-                    <td className="p-4 text-gray-500 text-sm font-mono">{station.hardware_id || '—'}</td>
+                    <td className="p-4 text-gray-500 text-sm font-mono">{chargerInventory.data ? chargerCounts.get(station.id) || 0 : '—'}</td>
                     <td className="p-4">
                       <span className={`px-3 py-1 rounded-full text-xs font-bold ${station.status === 'Active' ? 'bg-green-100 text-green-700' :
                           station.status === 'Overloaded' ? 'bg-orange-100 text-orange-700' :
@@ -157,7 +162,7 @@ const StationManager = ({ token, onUnauthorized }) => {
                     </td>
                     <td className="p-4 flex items-center justify-center space-x-2">
                       <Link to={`/admin/stations/${encodeURIComponent(station.id)}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">
-                        Xem trụ và phiên
+                        Quản lý trụ
                       </Link>
                       <button aria-label="Sửa trạm" disabled={saving} onClick={() => selectStation(station)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
                         <Edit size={18} />

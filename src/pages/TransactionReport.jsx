@@ -36,6 +36,8 @@ export default function TransactionReport({ title, showRevenue = false, token, o
   const [filterError, setFilterError] = useState('');
   const [byCharger, setByCharger] = useState(false);
   const { data, error } = useMonitor('/admin/transaction-report' + query, token, onUnauthorized, revision, null);
+  const displayedHeadings = showRevenue ? headings.filter(([key]) => key === 'chargingConfirmed') : headings;
+  const displayedTransactions = data?.transactions.filter(tx => !showRevenue || tx.category === 'chargingConfirmed') || [];
   const groups = data?.[byCharger ? 'byCharger' : 'byStation'] || [];
   const chart = groups.map(group => ({ ...group, label: groupLabel(group, byCharger) }));
 
@@ -84,7 +86,7 @@ export default function TransactionReport({ title, showRevenue = false, token, o
 
       {data && <>
         <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {headings.map(([key, label]) => (
+          {displayedHeadings.map(([key, label]) => (
             <div key={key} className="rounded-xl bg-white p-4 shadow-sm">
               <dt className="text-sm text-slate-600">{label}</dt>
               <dd className="text-xl font-semibold">{formatAmount(data.categories[key].amount)}</dd>
@@ -139,14 +141,14 @@ export default function TransactionReport({ title, showRevenue = false, token, o
 
         <section className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
           <h2 className="text-xl font-semibold">Giao dịch trong kết quả</h2>
-          <p className="text-sm text-slate-600">Số tiền của giao dịch sạc đã xác nhận là số đã trừ ví. Các dòng còn lại hiển thị giá trị ghi nhận.</p>
-          {data.transactions.length === 0 ? <p>Không có giao dịch phù hợp.</p> : (
+          <p className="text-sm text-slate-600">{showRevenue ? 'Khoảng tiền áp dụng cho số thực thu của từng phiên sạc.' : 'Số tiền của giao dịch sạc đã xác nhận là số đã trừ ví. Các dòng còn lại hiển thị giá trị ghi nhận.'}</p>
+          {displayedTransactions.length === 0 ? <p>Không có giao dịch phù hợp.</p> : (
             <div className="overflow-x-auto">
               <table aria-label="Giao dịch trong kết quả" className="w-full text-left">
                 <thead><tr>{['Mã', 'Phân loại', 'Trạm', 'Trụ', 'Ngày', 'Trạng thái gốc', 'Số tiền'].map(label => (
                   <th key={label} scope="col" className="p-2">{label}</th>
                 ))}</tr></thead>
-                <tbody>{data.transactions.map(tx => (
+                <tbody>{displayedTransactions.map(tx => (
                   <tr key={tx.id} className="border-t border-slate-100">
                     <th scope="row" className="p-2 font-medium">{tx.id}</th>
                     <td className="p-2">{categoryLabels[tx.category]}</td>
