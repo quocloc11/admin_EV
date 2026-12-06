@@ -102,7 +102,7 @@ export default function TransactionReport({ title, showRevenue = false, token, o
         <button type="submit" className="rounded bg-blue-700 px-4 py-2 font-medium text-white">Áp dụng</button>
         <button type="button" onClick={clearFilter} className="rounded border border-slate-300 px-4 py-2">Xóa lọc</button>
       </form>
-      <p className="text-sm text-slate-600">Kỳ báo cáo theo giờ Việt Nam. Khoảng tiền áp dụng trên từng giao dịch.</p>
+      <p className="text-sm text-slate-600">Kỳ báo cáo theo giờ Việt Nam. Doanh thu ghi nhận theo ngày thực thu. Khoảng tiền áp dụng cho số thực thu của từng phiên trong kỳ.</p>
       {filterError && <p role="alert" className="text-red-700">{filterError}</p>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!data && !error && <p role="status">Đang tải báo cáo…</p>}

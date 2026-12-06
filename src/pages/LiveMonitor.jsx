@@ -55,8 +55,13 @@ export default function LiveMonitor({ token, onUnauthorized }) {
             {session.elapsedSec != null && ` · ${Math.floor(session.elapsedSec / 60)} phút ${session.elapsedSec % 60} giây`}
             {session.powerW != null && ` · ${session.powerW.toLocaleString('vi-VN')} W`}
           </p>}
-          {session.paymentStatus === 'paid' && <p>Đã thu {session.chargedAmount.toLocaleString('vi-VN')} đ</p>}
-          {session.amountDue > 0 && <p>Chờ thanh toán {session.amountDue.toLocaleString('vi-VN')} đ</p>}
+          {session.receipt && <p>
+            Tổng phí {session.receipt.totalVnd.toLocaleString('vi-VN')} đ
+            {' · '}Đã thu {session.receipt.collectedVnd.toLocaleString('vi-VN')} đ
+            {' · '}{session.receipt.dueVnd > 0
+              ? `Chờ thanh toán ${session.receipt.dueVnd.toLocaleString('vi-VN')} đ`
+              : session.receipt.totalVnd === 0 ? 'Không phát sinh phí' : 'Đã thanh toán'}
+          </p>}
           {session.stopRequestedAt && ['active', 'charging'].includes(session.status) && <p>Đang chờ thiết bị xác nhận dừng.</p>}
           {session.source === 'device' && !session.stopRequestedAt && ['active', 'charging'].includes(session.status) && (
             <button disabled={pending} className="rounded border border-red-700 px-3 py-1 text-red-700" onClick={() => stop(session.id)}>Dừng sạc khẩn cấp từ xa</button>

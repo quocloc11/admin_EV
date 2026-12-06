@@ -57,7 +57,11 @@ function Session({ token, onUnauthorized }) {
       <p>{result.data.status} · {result.data.reason || 'Chưa có lý do dừng'} · {describeUpdate(result.data.updatedAt)}</p>
       <p>Điện năng {result.data.energyKwh?.toLocaleString('vi-VN', { maximumFractionDigits: 6 }) ?? '—'} kWh</p>
       {result.data.elapsedSec != null && <p>Thời gian sạc {Math.floor(result.data.elapsedSec / 60)} phút {result.data.elapsedSec % 60} giây</p>}
-      {result.data.cost != null && <p>Tổng phí {money(result.data.cost)}</p>}
+      {result.data.receipt && <>
+        <p>Đơn giá {money(result.data.receipt.pricePerKwh)}/kWh</p>
+        <p className="font-bold">Tổng phí {money(result.data.receipt.totalVnd)}</p>
+        <p>Đã thu {money(result.data.receipt.collectedVnd)} · Còn phải trả {money(result.data.receipt.dueVnd)}</p>
+      </>}
       {result.data.paymentStatus === 'paid' && <p>Đã thanh toán {money(result.data.chargedAmount)}</p>}
       {result.data.amountDue > 0 && <p>Còn phải thanh toán {money(result.data.amountDue)}</p>}
       {result.data.payment && <div className="rounded bg-white p-4">
@@ -111,6 +115,7 @@ function History({ token, onUnauthorized }) {
     {result.data?.map(tx => <article key={tx.id} className="my-3 rounded bg-white p-4">
       <strong>{tx.type === 'topup' ? 'Nạp ví' : tx.stationName || 'Phiên sạc'}</strong>
       <p>{money(tx.cost)} · {tx.status || 'Chưa có trạng thái'}</p>
+      {tx.sessionId && <Link className="text-blue-700 underline" to={`/sessions/${encodeURIComponent(tx.sessionId)}`}>Xem hóa đơn phiên</Link>}
     </article>)}
   </section>;
 }
