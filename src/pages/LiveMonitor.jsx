@@ -85,7 +85,8 @@ export default function LiveMonitor({ token, onUnauthorized }) {
                     <p>{charger.offline ? 'Mất kết nối thiết bị' : charger.source === 'device' ? 'Dữ liệu thiết bị' : 'Chưa có dữ liệu đo từ thiết bị'}</p>
           <p>Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đóng' : 'ngắt'}</p>
       {charger.source === 'device' && !charger.offline && <p>{charger.voltage ?? '—'} V · {charger.current ?? '—'} A · {charger.temperature ?? '—'} °C</p>}
-          {charger.deviceManaged && <button disabled={pending} className="my-2 rounded border px-2 py-1"
+          {charger.monitoringOnly && <p className="text-sm text-slate-600">Chỉ giám sát. RFID và relay do trụ điều khiển.</p>}
+          {charger.deviceManaged && !charger.monitoringOnly && <button disabled={pending} className="my-2 rounded border px-2 py-1"
             onClick={() => mutate('/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance', 'PATCH', { maintenance: !(charger.maintenance ?? charger.status === 'maintenance') })}>
             {(charger.maintenance ?? charger.status === 'maintenance') ? 'Tắt bảo trì' : 'Bật bảo trì'}
           </button>}
