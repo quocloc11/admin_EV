@@ -109,7 +109,7 @@ function AdminPortal() {
             <Route path="map" element={<MapMonitor token={token} onUnauthorized={handleLogout} />} />
             <Route path="stations" element={<StationManager token={token} onUnauthorized={handleLogout} />} />
             <Route path="stations/:id" element={<LiveMonitor token={token} onUnauthorized={handleLogout} />} />
-            <Route path="dlb" element={<LoadBalancing />} />
+            <Route path="dlb" element={<LoadBalancing token={token} onUnauthorized={handleLogout} />} />
             <Route path="errors" element={<ErrorLogs token={token} onUnauthorized={handleLogout} />} />
             <Route path="users" element={<UsersRFID token={token} onUnauthorized={handleLogout} />} />
             <Route path="transactions" element={<TransactionHistory token={token} onUnauthorized={handleLogout} />} />

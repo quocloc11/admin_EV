@@ -53,7 +53,19 @@ function Session({ token, onUnauthorized }) {
   const { id } = useParams();
   const result = useMonitor('/me/sessions/' + encodeURIComponent(id), token, onUnauthorized);
   return <section className="space-y-3"><h1 className="text-2xl font-bold">Phiên {id}</h1><DataStatus result={result} />
-    {result.data && <p>{result.data.status} · {result.data.reason || 'Chưa có lý do dừng'} · {describeUpdate(result.data.updatedAt)}</p>}
+    {result.data && <>
+      <p>{result.data.status} · {result.data.reason || 'Chưa có lý do dừng'} · {describeUpdate(result.data.updatedAt)}</p>
+      <p>Điện năng {result.data.energyKwh?.toLocaleString('vi-VN', { maximumFractionDigits: 6 }) ?? '—'} kWh</p>
+      {result.data.elapsedSec != null && <p>Thời gian sạc {Math.floor(result.data.elapsedSec / 60)} phút {result.data.elapsedSec % 60} giây</p>}
+      {result.data.cost != null && <p>Tổng phí {money(result.data.cost)}</p>}
+      {result.data.paymentStatus === 'paid' && <p>Đã thanh toán {money(result.data.chargedAmount)}</p>}
+      {result.data.amountDue > 0 && <p>Còn phải thanh toán {money(result.data.amountDue)}</p>}
+      {result.data.payment && <div className="rounded bg-white p-4">
+        <img width="220" height="220" src={result.data.payment.qrUrl} alt="QR thanh toán phiên sạc" />
+        <p>Nội dung chuyển khoản {result.data.payment.code}</p>
+        <p>Đang chờ xác nhận giao dịch.</p>
+      </div>}
+    </>}
   </section>;
 }
 

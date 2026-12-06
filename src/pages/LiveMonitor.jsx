@@ -51,6 +51,12 @@ export default function LiveMonitor({ token, onUnauthorized }) {
         <li key={session.id} className="py-2">
           <span className="font-medium">{session.id}</span> · {session.status}
           <p className="text-sm text-slate-600">{describeUpdate(session.updatedAt)} · {session.source === 'device' ? 'Thiết bị' : 'Nguồn chưa xác định'}{session.reason ? ' · ' + session.reason : ''}</p>
+          {session.energyKwh != null && <p>{session.energyKwh.toLocaleString('vi-VN', { maximumFractionDigits: 6 })} kWh
+            {session.elapsedSec != null && ` · ${Math.floor(session.elapsedSec / 60)} phút ${session.elapsedSec % 60} giây`}
+            {session.powerW != null && ` · ${session.powerW.toLocaleString('vi-VN')} W`}
+          </p>}
+          {session.paymentStatus === 'paid' && <p>Đã thu {session.chargedAmount.toLocaleString('vi-VN')} đ</p>}
+          {session.amountDue > 0 && <p>Chờ thanh toán {session.amountDue.toLocaleString('vi-VN')} đ</p>}
           {session.stopRequestedAt && ['active', 'charging'].includes(session.status) && <p>Đang chờ thiết bị xác nhận dừng.</p>}
           {session.source === 'device' && !session.stopRequestedAt && ['active', 'charging'].includes(session.status) && (
             <button disabled={pending} className="rounded border border-red-700 px-3 py-1 text-red-700" onClick={() => stop(session.id)}>Dừng sạc khẩn cấp từ xa</button>
@@ -84,7 +90,7 @@ export default function LiveMonitor({ token, onUnauthorized }) {
           <p className="mb-3 text-sm text-slate-600">{describeUpdate(charger.updatedAt)}</p>
                     <p>{charger.offline ? 'Mất kết nối thiết bị' : charger.source === 'device' ? 'Dữ liệu thiết bị' : 'Chưa có dữ liệu đo từ thiết bị'}</p>
           <p>Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đóng' : 'ngắt'}</p>
-      {charger.source === 'device' && !charger.offline && <p>{charger.voltage ?? '—'} V · {charger.current ?? '—'} A · {charger.temperature ?? '—'} °C</p>}
+      {charger.source === 'device' && !charger.offline && <p>{charger.voltage ?? '—'} V · {charger.current ?? '—'} A · {charger.temperature ?? '—'} °C{charger.powerW != null && ` · ${charger.powerW} W`}</p>}
           {charger.monitoringOnly && <p className="text-sm text-slate-600">Chỉ giám sát. RFID và relay do trụ điều khiển.</p>}
           {charger.deviceManaged && !charger.monitoringOnly && <button disabled={pending} className="my-2 rounded border px-2 py-1"
             onClick={() => mutate('/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance', 'PATCH', { maintenance: !(charger.maintenance ?? charger.status === 'maintenance') })}>
