@@ -27,7 +27,6 @@ const chargerTone = { available: 'ready', charging: 'live', maintenance: 'warnin
 const stationLabel = { active: 'Đang hoạt động', maintenance: 'Bảo trì', overloaded: 'Quá tải', damaged: 'Có lỗi', offline: 'Ngoại tuyến' };
 const stationTone = { active: 'ready', maintenance: 'warning', overloaded: 'warning', damaged: 'danger', offline: 'danger' };
 const pageSize = 8;
-const simulatedVoltage = volts => Number.isFinite(volts) ? volts * 70.6 : null;
 const control = 'min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800';
 
 function Badge({ tone = 'neutral', children }) {
@@ -60,7 +59,7 @@ function ChargingDevice({ charger, pending, onMaintenance, showSimulatedVoltage 
       </div>
       {live ? <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
         <Stat label="Điện áp đo" value={number(charger.voltage, 'V', 3)} />
-        {showSimulatedVoltage && <Stat label="Điện áp mô phỏng" value={number(simulatedVoltage(charger.voltage), 'V', 1)} />}
+        {showSimulatedVoltage && <Stat label="Điện áp mô phỏng" value={number(charger.simulatedVoltage, 'V', 1)} />}
         <Stat label="Dòng điện" value={number(charger.current, 'A', 4)} />
         <Stat label="Công suất" value={number(charger.powerW, 'W', 3)} />
         <Stat label="Nhiệt độ" value={number(charger.temperature, '°C', 1)} />
