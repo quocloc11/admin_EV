@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Filter, Trash2, Edit } from 'lucide-react';
 import { api } from '../services/api';
-import { describeUpdate, useMonitor } from '../services/useMonitor';
+import { useMonitor } from '../services/useMonitor';
 
 const StationManager = ({ token, onUnauthorized }) => {
   const [stationName, setStationName] = useState('');
@@ -71,8 +71,8 @@ const StationManager = ({ token, onUnauthorized }) => {
   });
 
   return (
-    <div className="p-8">
-      <h1 className="text-3xl font-bold text-gray-800 mb-8">Quản Lý Trạm Sạc</h1>
+    <div className="p-4 sm:p-6 lg:p-8">
+      <h1 className="text-3xl font-bold text-gray-800 mb-8">Quản lý trạm sạc</h1>
 
       {(error || mutationError) && <p role="alert" className="mb-4 text-red-700">{mutationError || error}</p>}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
@@ -113,6 +113,7 @@ const StationManager = ({ token, onUnauthorized }) => {
               <Search className="absolute left-3 top-2.5 text-gray-400" size={18} />
               <input
                 type="text"
+                aria-label="Tìm trạm"
                 placeholder="Tìm theo tên hoặc địa chỉ trạm"
                 className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg outline-none focus:border-blue-500"
                 value={searchTerm}
@@ -121,13 +122,14 @@ const StationManager = ({ token, onUnauthorized }) => {
             </div>
             <div className="flex items-center w-full sm:w-auto">
               <Filter className="text-gray-400 mr-2" size={18} />
-              <select
+              <select aria-label="Lọc trạng thái trạm"
                 className="border border-gray-200 rounded-lg p-2 outline-none focus:border-blue-500 text-sm font-medium text-gray-600"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="All">Tất cả trạng thái</option>
                 <option value="Active">Đang hoạt động (Active)</option>
+                <option value="Maintenance">Bảo trì</option>
                 <option value="Overloaded">Quá tải (Overloaded)</option>
                 <option value="Damaged">Đang lỗi (Damaged)</option>
               </select>
@@ -141,7 +143,8 @@ const StationManager = ({ token, onUnauthorized }) => {
                   <th className="p-4 font-semibold">Tên trạm</th>
                   <th className="p-4 font-semibold">Vị trí</th>
                   <th className="p-4 font-semibold">Số trụ</th>
-                  <th className="p-4 font-semibold">Trạng Thái</th>
+                  <th className="p-4 font-semibold">Đơn giá</th>
+                  <th className="p-4 font-semibold">Trạng thái</th>
                   <th className="p-4 font-semibold text-center">Thao Tác</th>
                 </tr>
               </thead>
@@ -151,6 +154,8 @@ const StationManager = ({ token, onUnauthorized }) => {
                     <td className="p-4 font-medium text-gray-800">{station.name}</td>
                     <td className="p-4 text-gray-600">{station.location}</td>
                     <td className="p-4 text-gray-500 text-sm font-mono">{chargerInventory.data ? chargerCounts.get(station.id) || 0 : '—'}</td>
+                    <td className="p-4 whitespace-nowrap text-sm tabular-nums">{Number.isFinite(station.price_per_kwh)
+                      ? station.price_per_kwh.toLocaleString('vi-VN') + ' ₫/kWh' : 'Chưa cấu hình'}</td>
                     <td className="p-4">
                       <span className={`px-3 py-1 rounded-full text-xs font-bold ${station.status === 'Active' ? 'bg-green-100 text-green-700' :
                           station.status === 'Overloaded' ? 'bg-orange-100 text-orange-700' :
@@ -158,7 +163,7 @@ const StationManager = ({ token, onUnauthorized }) => {
                         }`}>
                         {station.status}
                       </span>
-                      <p className="mt-1 text-xs text-gray-500">{describeUpdate(station.updatedAt)}</p>
+                      <p className="mt-1 text-xs text-gray-500">{station.deviceProtocol === 'v2' ? 'Phiên RFID qua backend' : 'Chưa bật phiên RFID'}</p>
                     </td>
                     <td className="p-4 flex items-center justify-center space-x-2">
                       <Link to={`/admin/stations/${encodeURIComponent(station.id)}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">
@@ -174,7 +179,7 @@ const StationManager = ({ token, onUnauthorized }) => {
                   </tr>
                 )) : (
                   <tr>
-                    <td colSpan="5" className="p-8 text-center text-gray-500">{!data && !error ? 'Đang tải trạm…' : 'Không tìm thấy trạm phù hợp.'}</td>
+                    <td colSpan="6" className="p-8 text-center text-gray-500">{!data && !error ? 'Đang tải trạm…' : 'Không tìm thấy trạm phù hợp.'}</td>
                   </tr>
                 )}
               </tbody>

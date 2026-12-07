@@ -32,9 +32,9 @@ import {
 
 const SidebarItem = ({ to, icon, label, onNavigate }) => {
   const location = useLocation();
-  const isActive = location.pathname === to;
+  const isActive = location.pathname === to || (to !== '/admin' && location.pathname.startsWith(to + '/'));
   return (
-    <Link to={to} onClick={onNavigate} className={`flex items-center space-x-3 p-3 rounded-lg transition-colors ${isActive ? 'bg-blue-600 text-white shadow-md' : 'text-gray-400 hover:bg-gray-800 hover:text-white'}`}>
+    <Link to={to} aria-current={isActive ? 'page' : undefined} onClick={onNavigate} className={`flex items-center space-x-3 p-3 rounded-lg transition-colors ${isActive ? 'bg-blue-600 text-white shadow-md' : 'text-gray-400 hover:bg-gray-800 hover:text-white'}`}>
       {icon}
       <span className="font-medium text-sm">{label}</span>
     </Link>
@@ -74,19 +74,19 @@ function AdminPortal() {
           <div className="overflow-y-auto flex-1">
             <nav className="p-4 space-y-1 mt-2">
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-3 mt-4">Hệ Thống</p>
-              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin" icon={<LayoutDashboard size={18} />} label="Tổng Quan" />
-              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/map" icon={<Map size={18} />} label="Bản Đồ Trạm Sạc" />
+              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin" icon={<LayoutDashboard size={18} />} label="Tổng quan" />
+              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/map" icon={<Map size={18} />} label="Bản đồ trạm" />
               <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/stations" icon={<PlugZap size={18} />} label="Trạm và trụ sạc" />
-              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/dlb" icon={<ServerCrash size={18} />} label="Cân Bằng Tải (DLB)" />
-              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/errors" icon={<AlertOctagon size={18} />} label="Cảnh Báo Lỗi" />
+              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/dlb" icon={<ServerCrash size={18} />} label="Giám sát tải" />
+              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/errors" icon={<AlertOctagon size={18} />} label="Cảnh báo thiết bị" />
 
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-3 mt-6">Vận Hành</p>
-              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/transactions" icon={<FileText size={18} />} label="Lịch Sử Giao Dịch" />
-              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/users" icon={<Users size={18} />} label="Người Dùng & RFID" />
-              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/billing" icon={<CreditCard size={18} />} label="Thống Kê Doanh Thu" />
+              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/transactions" icon={<FileText size={18} />} label="Giao dịch" />
+              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/users" icon={<Users size={18} />} label="Thẻ RFID" />
+              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/billing" icon={<CreditCard size={18} />} label="Doanh thu" />
 
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-3 mt-6">Cài Đặt</p>
-              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/settings" icon={<SettingsIcon size={18} />} label="Cấu Hình Hệ Thống" />
+              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/settings" icon={<SettingsIcon size={18} />} label="Cấu hình" />
             </nav>
           </div>
 
