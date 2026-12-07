@@ -85,6 +85,8 @@ function SessionRow({ session, charger, pending, onStop, onVoid }) {
   const open = isOpen(session);
   const time = receipt?.endedAt || session.endedAt;
   const raw = receipt?.energyChargeBeforeRoundingVnd;
+  const billingScale = receipt?.billingScale ?? session.billingScale;
+  const billedKwh = receipt?.billedEnergyKwh ?? session.billedEnergyKwh;
   const voided = receipt?.paymentStatus === 'voided';
   const canVoid = !open && ['pending', 'due'].includes(receipt?.paymentStatus) && receipt.dueVnd > 0;
   const paymentLabel = voided ? 'Đã hủy khoản phải thu' : receipt?.dueVnd > 0 ? 'Chờ thanh toán'
@@ -110,7 +112,10 @@ function SessionRow({ session, charger, pending, onStop, onVoid }) {
       <div className="space-y-2 px-2 pb-4">
         <p className="break-all font-mono text-xs text-slate-600">Mã phiên {session.id}</p>
         <dl className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-          <Stat label="Điện tiêu thụ" value={energy(receipt?.energyKwh ?? session.energyKwh)} />
+          <Stat label="Điện năng đo" value={energy(receipt?.energyKwh ?? session.energyKwh)} />
+          {billingScale > 1 && <Stat label="Điện năng tính phí" value={energy(billedKwh)} />}
+          {billingScale > 1 && open && <Stat label="Công suất quy đổi"
+            value={number(Number.isFinite(session.powerW) ? session.powerW * billingScale / 1000 : null, 'kW', 3)} />}
           <Stat label="Thời gian" value={session.elapsedSec != null ? `${Math.floor(session.elapsedSec / 60)} phút ${session.elapsedSec % 60} giây` : '—'} />
           <Stat label={receipt ? 'Công suất trung bình' : 'Công suất tức thời'} value={number(receipt ? receipt.averagePowerW : session.powerW, 'W', 4)} />
           {receipt && <>
@@ -119,6 +124,7 @@ function SessionRow({ session, charger, pending, onStop, onVoid }) {
             <Stat label="Còn phải trả" value={number(receipt.dueVnd, '₫', 0)} />
           </>}
         </dl>
+        {billingScale > 1 && <p className="text-xs font-medium text-amber-900">Tính phí theo hệ số ×{billingScale.toLocaleString('vi-VN')}</p>}
         {voided && <p className="break-words text-sm text-slate-700">
           Đã hủy {number(receipt.voidedVnd, '₫', 0)}
           {receipt.voidedAt ? ` · ${dateTime(receipt.voidedAt)}` : ''}
@@ -227,6 +233,9 @@ export default function LiveMonitor({ token, onUnauthorized }) {
           </div>
           {station && <Badge tone={stationTone[status]}>{stationLabel[status] || 'Chưa xác định'}</Badge>}
         </div>
+        {station?.billingScale > 1 && <p className="mt-3 rounded-lg bg-amber-100 px-3 py-2 text-sm font-medium text-amber-950">
+          Trạm đang thu tiền theo điện năng quy đổi ×{station.billingScale.toLocaleString('vi-VN')}.
+        </p>}
         <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             ['Tổng số trụ', chargers.data ? devices.length : '—'],
