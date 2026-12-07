@@ -16,7 +16,7 @@ export function AlertList({ alerts }) {
   return <ul className="divide-y">{alerts.data.map(alert => (
     <li key={alert.id} className="py-2">
       <strong>{alertLabels[alert.reason] || alert.reason}</strong> · Trạm {alert.stationId || '—'} · Trụ {alert.chargerId || '—'}
-      {alert.reason === 'overload_test' ? <p>{overloadTestStatus(alert)} · {describeUpdate(alert.resolvedAt || alert.createdAt)}</p>
+      {alert.reason === 'overload_test' ? <p>{overloadTestStatus(alert)} · {new Date(alert.resolvedAt || alert.createdAt).toLocaleString('vi-VN')}</p>
         : <p>{alert.voltage ?? '—'} V · {alert.current ?? '—'} A · {alert.temperature ?? '—'} °C · {describeUpdate(alert.createdAt)}</p>}
     </li>
   ))}</ul>;

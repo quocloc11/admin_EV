@@ -5,7 +5,7 @@ import { AlertList } from './AlertList';
 import { Link, useParams } from 'react-router-dom';
 import { describeUpdate, useMonitor } from '../services/useMonitor';
 
-const chargerLabels = { available: 'Sẵn sàng', charging: 'Đang sạc', maintenance: 'Bảo trì',
+const chargerLabels = { reserved: 'Đang giữ phiên', available: 'Sẵn sàng', charging: 'Đang sạc', maintenance: 'Bảo trì',
   offline: 'Mất kết nối', faulted: 'Có lỗi', unknown: 'Chưa xác định' };
 const sessionLabels = { active: 'Chờ trụ bắt đầu', charging: 'Đang sạc', completed: 'Hoàn tất',
   stopped: 'Đã dừng', faulted: 'Dừng do lỗi', interrupted: 'Gián đoạn' };
@@ -23,7 +23,7 @@ const tones = {
   danger: 'bg-rose-50 text-rose-800 ring-rose-200/80',
   neutral: 'bg-slate-100 text-slate-700 ring-slate-200/80',
 };
-const chargerTone = { available: 'ready', charging: 'live', maintenance: 'warning', offline: 'danger', faulted: 'danger' };
+const chargerTone = { reserved: 'warning', available: 'ready', charging: 'live', maintenance: 'warning', offline: 'danger', faulted: 'danger' };
 const stationLabel = { active: 'Đang hoạt động', maintenance: 'Bảo trì', overloaded: 'Quá tải', damaged: 'Có lỗi', offline: 'Ngoại tuyến' };
 const stationTone = { active: 'ready', maintenance: 'warning', overloaded: 'warning', damaged: 'danger', offline: 'danger' };
 const pageSize = 8;
@@ -79,7 +79,7 @@ function ChargingDevice({ charger, pending, onMaintenance, showSimulatedVoltage 
   );
 }
 
-function SessionRow({ session, charger, pending, onStop, onVoid }) {
+function SessionRow({ session, charger, pending, onStop, onVoid, onCancel }) {
   const [voidOpen, setVoidOpen] = useState(false);
   const [reason, setReason] = useState('');
   const receipt = session.receipt;
@@ -156,6 +156,12 @@ function SessionRow({ session, charger, pending, onStop, onVoid }) {
       </div>
     </details>
     {session.stopRequestedAt && open && <p className="px-2 pb-3 text-sm text-amber-800">Đang chờ thiết bị xác nhận dừng.</p>}
+    {session.status === 'active' && session.stopRequestedAt && charger?.relayClosed === false && !charger.offline &&
+      <div className="px-2 pb-3">
+        <button type="button" disabled={pending} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold"
+          onClick={() => onCancel(session.id)}>Hủy phiên chưa bắt đầu</button>
+      </div>}
+    {session.reason === 'unstarted_cancelled' && <p className="px-2 pb-3 text-xs text-slate-600">Phiên chờ đã được hủy.</p>}
     {session.source === 'device' && !session.stopRequestedAt && open && <div className="px-2 pb-3">
       <button type="button" disabled={pending} className="rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
         onClick={() => onStop(session.id)}>Dừng sạc khẩn cấp từ xa</button>
@@ -204,7 +210,7 @@ export default function LiveMonitor({ token, onUnauthorized }) {
       await api(path, { method, body, token });
       setRevision(value => value + 1);
       if (body?.code) { setCode(''); setAdding(false); }
-      setMessage(path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
+      setMessage(path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
       return true;
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
@@ -308,6 +314,11 @@ export default function LiveMonitor({ token, onUnauthorized }) {
         </header>
         {sessions.data ? (visible.length ? <ul className="divide-y divide-slate-100">
           {visible.map(session => <SessionRow key={session.id} session={session} charger={deviceById.get(session.chargerId)} pending={pending} onStop={stop}
+            onCancel={sessionId => {
+              if (window.confirm('Xác nhận đã kiểm tra trụ, relay đã ngắt và phiên này chưa từng cấp điện?')) {
+                mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/cancel-unstarted', 'POST', { confirmed: true });
+              }
+            }}
             onVoid={(sessionId, body) => mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/void-receivable', 'POST', body)} />)}
         </ul> : <p className="p-5 text-sm text-slate-600">{allSessions.length ? 'Không có phiên phù hợp với bộ lọc.' : 'Chưa có phiên sạc.'}</p>)
           : !sessions.error && <p role="status" className="p-5 text-sm text-slate-600">Đang tải phiên sạc…</p>}
