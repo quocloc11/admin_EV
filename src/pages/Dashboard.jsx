@@ -1,3 +1,4 @@
+import { MapPin, PlugZap, Zap, WifiOff, ArrowUpRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -17,10 +18,10 @@ export default function Dashboard({ token, onUnauthorized }) {
   if (chargerId) params.set('chargerId', chargerId);
   const energy = useMonitor('/admin/energy-report?' + params, token, onUnauthorized, 0, 60000);
   const totals = [
-    ['Trạm sạc', stations.data?.length],
-    ['Trụ sạc', chargers.data?.length],
-    ['Trụ đang sạc', chargers.data?.filter(charger => charger.status === 'charging').length],
-    ['Trụ mất kết nối', chargers.data?.filter(charger => charger.status === 'offline').length],
+    ['Trạm sạc', stations.data?.length, MapPin],
+    ['Trụ sạc', chargers.data?.length, PlugZap],
+    ['Trụ đang sạc', chargers.data?.filter(charger => charger.status === 'charging').length, Zap],
+    ['Trụ mất kết nối', chargers.data?.filter(charger => charger.status === 'offline').length, WifiOff],
   ];
   const stationStats = new Map((stations.data || []).map(station => [station.id, {
     id: station.id, name: station.name, total: 0, available: 0, charging: 0, attention: 0,
@@ -38,13 +39,14 @@ export default function Dashboard({ token, onUnauthorized }) {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold text-slate-900">Tổng quan vận hành</h1>
-        <Link className="text-blue-700 underline" to="/admin/stations">Quản lý trạm và trụ</Link>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-slate-900 p-5 text-white sm:p-7">
+        <h1 className="text-3xl font-bold tracking-tight">Tổng quan vận hành</h1>
+        <Link className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-900" to="/admin/map">Xem bản đồ <ArrowUpRight size={16} /></Link>
       </div>
       {(stations.error || chargers.error) && <p role="alert">{stations.error || chargers.error}</p>}
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {totals.map(([label, value]) => <div key={label} className="rounded-xl bg-white p-4 shadow-sm">
+        {totals.map(([label, value, Icon]) => <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4">
+          <Icon size={20} aria-hidden="true" className="mb-3 text-teal-700" />
           <dt className="text-sm text-slate-600">{label}</dt><dd className="text-3xl font-bold">{value ?? '—'}</dd>
         </div>)}
       </dl>

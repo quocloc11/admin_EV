@@ -22,13 +22,17 @@ export default function UsersRFID({ token, onUnauthorized }) {
     }
   }
 
-  return <section className="space-y-4 p-8">
+  return <section className="mx-auto max-w-5xl space-y-4 p-4 sm:p-8">
     <h1 className="text-2xl font-bold">Thẻ RFID</h1>
     {(error || result.error) && <p role="alert">{error || result.error}</p>}
     {!result.data && !result.error && <p>Đang tải…</p>}
     {result.data?.length === 0 && <p>Chưa có thẻ RFID trong danh mục.</p>}
-    <ul className="divide-y bg-white">{result.data?.map(card => <li key={card.id} className="flex items-center gap-4 p-4">
-      <span>{card.uid || card.id} · {card.userId || 'Chưa có chủ thẻ'} · {card.locked ? 'Đã khóa' : 'Hoạt động'}</span>
+    <ul className="divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white">{result.data?.map(card => <li key={card.id} className="flex flex-wrap items-center gap-4 p-4">
+      <div className="min-w-0"><p className="break-all font-mono font-semibold">{card.uid || card.id}</p>
+        <p className="break-all text-xs text-slate-600">{card.userId || 'Chưa có chủ thẻ'}</p></div>
+      <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${card.locked ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>
+        {card.locked ? 'Đã khóa' : 'Hoạt động'}
+      </span>
       <button disabled={pending} className="ml-auto rounded border px-3 py-1" onClick={() => toggle(card)}>
         {card.locked ? 'Mở khóa' : 'Khóa thẻ'}
       </button>

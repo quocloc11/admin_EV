@@ -3,3 +3,15 @@
 body {
   background-color: #f3f4f6;
 }
+.ev-pin span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--pin-color);
+  color: white;
+  box-shadow: 0 2px 6px #172a4355;
+  font: 700 23px/1 system-ui, sans-serif;
+}

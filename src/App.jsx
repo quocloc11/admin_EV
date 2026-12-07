@@ -34,7 +34,7 @@ const SidebarItem = ({ to, icon, label, onNavigate }) => {
   const location = useLocation();
   const isActive = location.pathname === to || (to !== '/admin' && location.pathname.startsWith(to + '/'));
   return (
-    <Link to={to} aria-current={isActive ? 'page' : undefined} onClick={onNavigate} className={`flex items-center space-x-3 p-3 rounded-lg transition-colors ${isActive ? 'bg-blue-600 text-white shadow-md' : 'text-gray-400 hover:bg-gray-800 hover:text-white'}`}>
+    <Link to={to} aria-current={isActive ? 'page' : undefined} onClick={onNavigate} className={`flex items-center space-x-3 p-3 rounded-lg transition-colors ${isActive ? 'bg-teal-700 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'}`}>
       {icon}
       <span className="font-medium text-sm">{label}</span>
     </Link>
@@ -103,7 +103,7 @@ function AdminPortal() {
         </aside>
 
         {/* --- MAIN CONTENT (NỘI DUNG CHÍNH) --- */}
-        <main className="flex-1 overflow-y-auto bg-[#F4F7FE]">
+        <main className="min-w-0 flex-1 overflow-y-auto bg-slate-50">
           <Routes>
             <Route index element={<Dashboard token={token} onUnauthorized={handleLogout} />} />
             <Route path="map" element={<MapMonitor token={token} onUnauthorized={handleLogout} />} />
