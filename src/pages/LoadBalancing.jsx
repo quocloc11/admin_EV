@@ -1,7 +1,15 @@
+import { useState } from 'react';
+import { Activity, FlaskConical, Zap } from 'lucide-react';
+import { api } from '../services/api';
+import { overloadTestStatus } from './AlertList';
 import { Link } from 'react-router-dom';
 import { describeUpdate, useMonitor } from '../services/useMonitor';
 
 export default function LoadBalancing({ token, onUnauthorized }) {
+  const [chargerId, setChargerId] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState(null);
   const stations = useMonitor('/admin/stations', token, onUnauthorized);
   const data = useMonitor('/chargers', token, onUnauthorized);
   const chargers = data.data || [];
@@ -9,9 +17,37 @@ export default function LoadBalancing({ token, onUnauthorized }) {
   const powered = chargers.filter(charger => !charger.offline && Number.isFinite(charger.powerW));
   const total = powered.reduce((sum, charger) => sum + charger.powerW, 0);
 
-  return <section className="space-y-5 p-4 md:p-8">
-    <div><h1 className="text-3xl font-bold">Giám sát tải sạc</h1>
-      <p className="mt-2 text-slate-600">Công suất đo tại các trụ đang gửi số liệu. Chế độ giám sát, chưa điều phối tải.</p></div>
+  const charger = chargers.find(item => item.id === chargerId);
+  const scope = charger?.stationId ? encodeURIComponent(charger.stationId) : '';
+  const sessions = useMonitor(scope ? `/admin/stations/${scope}/sessions` : null, token, onUnauthorized, revision, 5000);
+  const alerts = useMonitor(scope ? `/admin/alerts?stationId=${scope}` : null, token, onUnauthorized, revision, 5000);
+  const active = sessions.data?.find(item => item.chargerId === chargerId && item.status === 'charging');
+  const ready = charger?.status === 'charging' && charger.relayClosed === true && charger.deviceManaged &&
+    !charger.monitoringOnly && !charger.offline && !charger.maintenance && active && !active.stopRequestedAt;
+  const tests = (alerts.data || []).filter(alert => alert.reason === 'overload_test' && alert.chargerId === chargerId).slice(0, 5);
+
+  async function runTest() {
+    if (!ready || !window.confirm(`Mô phỏng quá tải trên ${charger.code || charger.id}? Thiết bị sẽ được yêu cầu dừng phiên đang sạc.`)) return;
+    setPending(true);
+    setFeedback(null);
+    try {
+      await api(`/admin/sessions/${encodeURIComponent(active.id)}/overload-test`, { method: 'POST', token });
+      setRevision(value => value + 1);
+      setFeedback({ sessionId: active.id, text: 'Đã gửi yêu cầu. Chờ thiết bị xác nhận relay ngắt.' });
+    } catch (error) {
+      if ([401, 403].includes(error.status)) onUnauthorized();
+      else setFeedback({ text: error.message, error: true });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <section className="mx-auto max-w-7xl space-y-5 p-4 md:p-8">
+    <header className="rounded-2xl bg-slate-900 p-5 text-white">
+      <Zap size={21} className="mb-2 text-teal-200" aria-hidden="true" />
+      <h1 className="text-3xl font-bold">Giám sát tải sạc</h1>
+      <p className="mt-2 text-sm text-slate-300">Theo dõi công suất đo tại từng trụ.</p>
+    </header>
     {(data.error || stations.error) && <p role="alert">{data.error || stations.error}</p>}
     <p className="rounded-xl bg-white p-4"><strong>{powered.length ? total.toLocaleString('vi-VN', { maximumFractionDigits: 3 }) + ' W' : 'Chưa có số đo công suất'}</strong>
       {data.data ? ` · ${powered.length}/${chargers.length} trụ có số đo` : ''}</p>
@@ -30,5 +66,39 @@ export default function LoadBalancing({ token, onUnauthorized }) {
         </tr>)}</tbody>
       </table>
     </div>}
+    <section aria-labelledby="overload-test" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-800"><FlaskConical size={20} aria-hidden="true" /></span>
+        <div><h2 id="overload-test" className="text-lg font-bold text-slate-950">Kiểm thử quá tải từ xa</h2>
+          <p className="text-sm text-slate-600">Mô phỏng sự cố để thử cảnh báo và yêu cầu ngắt relay trên phiên đang sạc.</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">Trụ cần kiểm thử
+          <select className="min-h-10 max-w-full rounded-xl border border-slate-300 bg-white px-3" value={chargerId} disabled={pending}
+            onChange={event => { setChargerId(event.target.value); setFeedback(null); }}>
+            <option value="">Chọn trụ sạc</option>
+            {chargers.filter(item => item.deviceManaged && item.stationId && !item.monitoringOnly).map(item => <option key={item.id} value={item.id}>
+              {item.code || item.id} · {names.get(item.stationId) || item.stationId}
+            </option>)}
+          </select>
+        </label>
+        <button type="button" disabled={pending || !ready || feedback?.sessionId === active?.id && Boolean(active)}
+          className="min-h-10 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white disabled:opacity-45"
+          onClick={runTest}>{pending ? 'Đang gửi…' : 'Chạy kiểm thử'}</button>
+      </div>
+      {charger && !ready && !feedback && <p className="text-sm text-slate-600">Trụ cần có phiên đang sạc, relay đóng và còn kết nối.</p>}
+      {(sessions.error || alerts.error) && <p role="alert" className="text-sm text-rose-800">{sessions.error || alerts.error}</p>}
+      {feedback && (feedback.error || !tests.some(test => test.sessionId === feedback.sessionId)) && <p role={feedback.error ? 'alert' : 'status'} className="text-sm">{feedback.text}</p>}
+      {charger && <div className="border-t border-slate-100 pt-3">
+        <h3 className="flex items-center gap-2 font-semibold"><Activity size={16} aria-hidden="true" /> Kết quả gần đây</h3>
+        {alerts.data && tests.length === 0 && <p className="mt-2 text-sm text-slate-600">Chưa có kiểm thử cho trụ này.</p>}
+        <ul className="mt-2 divide-y divide-slate-100">{tests.map(test => <li key={test.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+          <span className="font-semibold">{test.testStatus === 'pending' && charger.offline
+            ? 'Chưa xác nhận · Trụ mất kết nối' : overloadTestStatus(test)}</span>
+          <span className="text-slate-600">{describeUpdate(test.resolvedAt || test.createdAt)}</span>
+        </li>)}</ul>
+      </div>}
+    </section>
   </section>;
 }
