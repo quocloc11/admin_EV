@@ -27,6 +27,7 @@ const chargerTone = { available: 'ready', charging: 'live', maintenance: 'warnin
 const stationLabel = { active: 'Đang hoạt động', maintenance: 'Bảo trì', overloaded: 'Quá tải', damaged: 'Có lỗi', offline: 'Ngoại tuyến' };
 const stationTone = { active: 'ready', maintenance: 'warning', overloaded: 'warning', damaged: 'danger', offline: 'danger' };
 const pageSize = 8;
+const simulatedVoltage = volts => Number.isFinite(volts) ? volts * 70.6 : null;
 const control = 'min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800';
 
 function Badge({ tone = 'neutral', children }) {
@@ -42,7 +43,7 @@ function Stat({ label, value }) {
   </div>;
 }
 
-function ChargingDevice({ charger, pending, onMaintenance }) {
+function ChargingDevice({ charger, pending, onMaintenance, showSimulatedVoltage }) {
   const isMaintenance = charger.maintenance ?? charger.status === 'maintenance';
   const live = charger.source === 'device' && !charger.offline && charger.status !== 'offline';
   return (
@@ -58,7 +59,8 @@ function ChargingDevice({ charger, pending, onMaintenance }) {
         <Badge tone={chargerTone[charger.status]}>{chargerLabels[charger.status] || 'Chưa xác định'}</Badge>
       </div>
       {live ? <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
-        <Stat label="Điện áp" value={number(charger.voltage, 'V', 3)} />
+        <Stat label="Điện áp đo" value={number(charger.voltage, 'V', 3)} />
+        {showSimulatedVoltage && <Stat label="Điện áp mô phỏng" value={number(simulatedVoltage(charger.voltage), 'V', 1)} />}
         <Stat label="Dòng điện" value={number(charger.current, 'A', 4)} />
         <Stat label="Công suất" value={number(charger.powerW, 'W', 3)} />
         <Stat label="Nhiệt độ" value={number(charger.temperature, '°C', 1)} />
@@ -278,7 +280,7 @@ export default function LiveMonitor({ token, onUnauthorized }) {
         {!chargers.data && !chargers.error && <p role="status" className="text-sm text-slate-600">Đang tải trụ sạc…</p>}
         {chargers.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Chưa có trụ đăng ký.</p>}
         <div className="grid gap-3 xl:grid-cols-2">
-          {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending}
+          {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending} showSimulatedVoltage={station?.billingScale > 1}
             onMaintenance={(chargerId, maintenance) => mutate('/admin/chargers/' + encodeURIComponent(chargerId) + '/maintenance', 'PATCH', { maintenance })} />)}
         </div>
       </section>
