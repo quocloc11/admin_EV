@@ -1,3 +1,4 @@
+import { Activity, ArrowLeft, ChevronDown, CircleAlert, MapPin, PlugZap, Plus, ShieldCheck, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../services/api';
 import { AlertList } from './AlertList';
@@ -15,17 +16,125 @@ const energy = value => value > 0 && value < 0.001
   ? number(value * 1000000, 'mWh', 6) : number(value, 'kWh', 6);
 const dateTime = value => new Date(value).toLocaleString('vi-VN');
 
+const tones = {
+  ready: 'bg-emerald-50 text-emerald-800 ring-emerald-200/80',
+  live: 'bg-sky-50 text-sky-800 ring-sky-200/80',
+  warning: 'bg-amber-50 text-amber-900 ring-amber-200/80',
+  danger: 'bg-rose-50 text-rose-800 ring-rose-200/80',
+  neutral: 'bg-slate-100 text-slate-700 ring-slate-200/80',
+};
+const chargerTone = { available: 'ready', charging: 'live', maintenance: 'warning', offline: 'danger', faulted: 'danger' };
+const stationLabel = { active: 'Đang hoạt động', maintenance: 'Bảo trì', overloaded: 'Quá tải', damaged: 'Có lỗi', offline: 'Ngoại tuyến' };
+const stationTone = { active: 'ready', maintenance: 'warning', overloaded: 'warning', damaged: 'danger', offline: 'danger' };
+const pageSize = 8;
+const control = 'min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800';
+
+function Badge({ tone = 'neutral', children }) {
+  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tones[tone]}`}>
+    <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{children}
+  </span>;
+}
+
 function Stat({ label, value }) {
-  return <div className="min-w-0 rounded-lg bg-slate-50 p-3">
-    <dt className="text-xs text-slate-600">{label}</dt>
-    <dd className="mt-1 font-semibold tabular-nums text-slate-900">{value}</dd>
+  return <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
+    <dt className="text-xs font-medium text-slate-600">{label}</dt>
+    <dd className="mt-1 break-words text-sm font-bold tabular-nums text-slate-900">{value}</dd>
   </div>;
+}
+
+function ChargingDevice({ charger, pending, onMaintenance }) {
+  const isMaintenance = charger.maintenance ?? charger.status === 'maintenance';
+  const live = charger.source === 'device' && !charger.offline && charger.status !== 'offline';
+  return (
+    <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-800"><PlugZap size={20} aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <h3 className="break-all font-bold text-slate-950">{charger.code || charger.id}</h3>
+            <p className="text-xs text-slate-600">{charger.lastSeenAt ? describeUpdate(charger.lastSeenAt) : 'Chưa nhận tín hiệu thiết bị'}</p>
+          </div>
+        </div>
+        <Badge tone={chargerTone[charger.status]}>{chargerLabels[charger.status] || 'Chưa xác định'}</Badge>
+      </div>
+      {live ? <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
+        <Stat label="Điện áp" value={number(charger.voltage, 'V', 3)} />
+        <Stat label="Dòng điện" value={number(charger.current, 'A', 4)} />
+        <Stat label="Công suất" value={number(charger.powerW, 'W', 3)} />
+        <Stat label="Nhiệt độ" value={number(charger.temperature, '°C', 1)} />
+      </dl> : <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{charger.offline ? 'Trụ đang mất kết nối.' : 'Chưa có số đo từ thiết bị.'}</p>}
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+        <div className="text-xs font-medium text-slate-600">
+          Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đang đóng' : 'đã ngắt'}
+          {charger.monitoringOnly ? ' · Chỉ giám sát' : ''}
+        </div>
+        {charger.deviceManaged && !charger.monitoringOnly && <button type="button" disabled={pending}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          onClick={() => onMaintenance(charger.id, !isMaintenance)}>
+          <Wrench size={14} aria-hidden="true" /> {isMaintenance ? 'Tắt bảo trì' : 'Bật bảo trì'}
+        </button>}
+      </div>
+    </article>
+  );
+}
+
+function SessionRow({ session, charger, pending, onStop }) {
+  const receipt = session.receipt;
+  const open = isOpen(session);
+  const time = receipt?.endedAt || session.endedAt;
+  const raw = receipt?.energyChargeBeforeRoundingVnd;
+  const paymentLabel = receipt?.dueVnd > 0 ? 'Chờ thanh toán'
+    : receipt?.totalVnd === 0 ? 'Không phát sinh phí'
+      : receipt?.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chưa xác nhận';
+  const paymentTone = receipt?.dueVnd > 0 ? 'warning' : receipt?.paymentStatus === 'paid' && receipt.totalVnd > 0 ? 'ready' : 'neutral';
+  return <li className="px-3 sm:px-5">
+    <details className="group">
+      <summary className="flex min-w-0 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-2 py-3.5 outline-offset-2 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1 basis-40">
+          <span className="block break-all text-sm font-semibold text-slate-950">{charger?.code || (charger ? charger.id : 'Trụ chưa xác định')}</span>
+          <span className="block text-xs text-slate-600">{time ? `Kết thúc ${dateTime(time)}` : describeUpdate(session.updatedAt)}</span>
+        </span>
+        <span className="flex flex-wrap items-center gap-2">
+          <Badge tone={open ? 'live' : session.status === 'faulted' ? 'danger' : 'neutral'}>{sessionLabels[session.status] || session.status}</Badge>
+          {receipt && <Badge tone={paymentTone}>{paymentLabel}</Badge>}
+        </span>
+        <span className="ml-auto text-right text-sm font-bold tabular-nums text-slate-950">
+          {receipt ? number(receipt.dueVnd > 0 ? receipt.dueVnd : receipt.totalVnd, '₫', 0) : energy(session.energyKwh)}
+        </span>
+        <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-2 px-2 pb-4">
+        <p className="break-all font-mono text-xs text-slate-600">Mã phiên {session.id}</p>
+        <dl className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+          <Stat label="Điện tiêu thụ" value={energy(receipt?.energyKwh ?? session.energyKwh)} />
+          <Stat label="Thời gian" value={session.elapsedSec != null ? `${Math.floor(session.elapsedSec / 60)} phút ${session.elapsedSec % 60} giây` : '—'} />
+          <Stat label={receipt ? 'Công suất trung bình' : 'Công suất tức thời'} value={number(receipt ? receipt.averagePowerW : session.powerW, 'W', 4)} />
+          {receipt && <>
+            <Stat label="Tổng phí" value={number(receipt.totalVnd, '₫', 0)} />
+            <Stat label="Đã thu" value={number(receipt.collectedVnd, '₫', 0)} />
+            <Stat label="Còn phải trả" value={number(receipt.dueVnd, '₫', 0)} />
+          </>}
+        </dl>
+        {receipt?.totalVnd === 0 && raw > 0 && <p className="text-xs text-slate-600">
+          Tiền điện trước làm tròn {raw < 0.000001 ? '< 0,000001 ₫' : number(raw, '₫', 6)}.
+        </p>}
+      </div>
+    </details>
+    {session.stopRequestedAt && open && <p className="px-2 pb-3 text-sm text-amber-800">Đang chờ thiết bị xác nhận dừng.</p>}
+    {session.source === 'device' && !session.stopRequestedAt && open && <div className="px-2 pb-3">
+      <button type="button" disabled={pending} className="rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
+        onClick={() => onStop(session.id)}>Dừng sạc khẩn cấp từ xa</button>
+    </div>}
+  </li>;
 }
 
 export default function LiveMonitor({ token, onUnauthorized }) {
   const { id } = useParams();
   const stationId = encodeURIComponent(id);
   const [sessionFilter, setSessionFilter] = useState('all');
+  const [chargerFilter, setChargerFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [adding, setAdding] = useState(false);
   const [code, setCode] = useState('');
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(false);
@@ -37,7 +146,20 @@ export default function LiveMonitor({ token, onUnauthorized }) {
   const sessions = useMonitor(`/admin/stations/${stationId}/sessions`, token, onUnauthorized, revision);
   const station = stations.data?.find(item => item.id === id);
   const error = stations.error || chargers.error || sessions.error;
-  const orphanSessions = sessions.data?.filter(session => !chargers.data?.some(charger => charger.id === session.chargerId));
+  const devices = chargers.data || [];
+  const deviceById = new Map(devices.map(charger => [charger.id, charger]));
+  const allSessions = sessions.data || [];
+  const openCount = allSessions.filter(isOpen).length;
+  const dueCount = allSessions.filter(session => session.receipt?.dueVnd > 0).length;
+  const filtered = allSessions.filter(session =>
+    (!chargerFilter || session.chargerId === chargerFilter) &&
+    (sessionFilter === 'all' || (sessionFilter === 'open' ? isOpen(session) : session.receipt?.dueVnd > 0)))
+    .sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) ||
+      (b.endedAt || b.updatedAt || '').localeCompare(a.endedAt || a.updatedAt || ''));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const status = String(station?.status || '').toLowerCase();
 
   async function mutate(path, method, body) {
     setPending(true);
@@ -46,7 +168,7 @@ export default function LiveMonitor({ token, onUnauthorized }) {
     try {
       await api(path, { method, body, token });
       setRevision(value => value + 1);
-      if (body?.code) setCode('');
+      if (body?.code) { setCode(''); setAdding(false); }
       setMessage(body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
@@ -62,106 +184,108 @@ export default function LiveMonitor({ token, onUnauthorized }) {
     }
   }
 
-  function renderSessions(items) {
-    if (!sessions.data) return <p>Đang tải phiên sạc…</p>;
-    const visible = items.filter(session => sessionFilter === 'all' ||
-      (sessionFilter === 'open' ? isOpen(session) : session.receipt?.dueVnd > 0))
-      .sort((a, b) => (b.endedAt || b.updatedAt || '').localeCompare(a.endedAt || a.updatedAt || ''));
-    if (!visible.length) return <p className="py-2 text-sm text-slate-500">
-      {items.length ? 'Không có phiên theo bộ lọc.' : 'Chưa có phiên sạc.'}
-    </p>;
-    return <ul className="space-y-3">
-      {visible.map(session => {
-        const receipt = session.receipt;
-        const open = isOpen(session);
-        const time = receipt?.endedAt || session.endedAt;
-        const raw = receipt?.energyChargeBeforeRoundingVnd;
-        const paymentLabel = receipt?.dueVnd > 0 ? 'Chờ thanh toán'
-          : receipt?.totalVnd === 0 ? 'Không phát sinh phí'
-            : receipt?.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chưa xác nhận';
-        return <li key={session.id} className="space-y-3 rounded-xl border border-slate-200 p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={open ? 'rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800'
-              : 'rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700'}>{sessionLabels[session.status] || session.status}</span>
-            {receipt && <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-900">{paymentLabel}</span>}
-            <span className="break-all font-mono text-xs text-slate-500" title="Mã phiên">{session.id}</span>
-          </div>
-          <p className="text-sm text-slate-600">{time ? `Kết thúc lúc ${dateTime(time)}` : describeUpdate(session.updatedAt)}</p>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <Stat label="Điện tiêu thụ" value={energy(receipt?.energyKwh ?? session.energyKwh)} />
-            <Stat label="Thời gian" value={session.elapsedSec != null ? `${Math.floor(session.elapsedSec / 60)} phút ${session.elapsedSec % 60} giây` : '—'} />
-            <Stat label={receipt ? 'Công suất trung bình' : 'Công suất tức thời'} value={number(receipt ? receipt.averagePowerW : session.powerW, 'W', 4)} />
-            {receipt && <>
-              <Stat label="Tổng phí" value={number(receipt.totalVnd, 'đ', 0)} />
-              <Stat label="Đã thu" value={number(receipt.collectedVnd, 'đ', 0)} />
-              <Stat label="Còn phải trả" value={number(receipt.dueVnd, 'đ', 0)} />
-            </>}
-          </dl>
-          {receipt?.totalVnd === 0 && raw > 0 && <p className="text-sm text-slate-600">Tiền điện trước làm tròn {raw < 0.000001 ? '< 0,000001 đ' : number(raw, 'đ', 6)}.</p>}
-          {session.stopRequestedAt && open && <p>Đang chờ thiết bị xác nhận dừng.</p>}
-          {session.source === 'device' && !session.stopRequestedAt && open && (
-            <button disabled={pending} className="rounded border border-red-700 px-3 py-1 text-red-700" onClick={() => stop(session.id)}>Dừng sạc khẩn cấp từ xa</button>
-          )}
-        </li>;
-      })}
-    </ul>;
-  }
-
   return (
-    <section className="mx-auto max-w-5xl space-y-4 p-8">
-      <Link to="/admin/stations" className="text-blue-700">← Danh sách trạm</Link>
-      <h1 className="text-3xl font-bold">Trạm {station?.name || id}</h1>
-      {station && <p>{station.status} · {describeUpdate(station.updatedAt)}</p>}
-      {error && <p role="alert" className="text-red-700">{error}</p>}
-          {actionError && <p role="alert" className="text-red-700">{actionError}</p>}
-      {message && <p role="status">{message}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">Trụ sạc {chargers.data ? `(${chargers.data.length})` : ''}</h2>
-        <label className="flex items-center gap-2 text-sm font-medium">Lọc phiên
-          <select className="rounded-lg border border-slate-300 bg-white px-3 py-2" value={sessionFilter}
-            onChange={event => setSessionFilter(event.target.value)}>
-            <option value="all">Tất cả</option>
-            <option value="open">Đang mở</option>
-            <option value="due">Chờ thanh toán</option>
-          </select>
-        </label>
-      </div>
-      {station && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
-        event.preventDefault();
-        if (code.trim()) mutate('/admin/stations/' + stationId + '/chargers', 'POST', { code: code.trim() });
-      }}>
-        <label>Mã trụ mới<input className="ml-2 rounded border p-2" value={code} onChange={event => setCode(event.target.value)} maxLength={40} required /></label>
-        <button type="submit" className="rounded bg-blue-700 px-3 py-2 text-white" disabled={pending || !code.trim()}>Thêm trụ</button>
-      </form>}
-      {!chargers.data && !chargers.error && <p>Đang tải trụ sạc…</p>}
-      {chargers.data?.length === 0 && <p>Chưa có trụ đăng ký.</p>}
-      {chargers.data?.map(charger => (
-        <article key={charger.id} className="rounded-xl bg-white p-5 shadow-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-bold text-slate-900">Trụ {charger.code || charger.id}</h3>
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{chargerLabels[charger.status] || charger.status}</span>
+    <section className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8">
+      <header className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 px-4 py-5 text-white sm:p-7">
+        <Link to="/admin/stations" className="inline-flex items-center gap-2 rounded-md text-sm font-medium text-teal-200 hover:text-white">
+          <ArrowLeft size={16} aria-hidden="true" /> Danh sách trạm
+        </Link>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="break-words text-3xl font-bold tracking-tight">{station?.name || 'Chi tiết trạm'}</h1>
+            {station?.location && <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-300"><MapPin size={15} aria-hidden="true" />{station.location}</p>}
           </div>
-          <p className="mb-3 text-sm text-slate-600">{describeUpdate(charger.updatedAt)}</p>
-                    <p>{charger.offline ? 'Mất kết nối thiết bị' : charger.source === 'device' ? 'Dữ liệu thiết bị' : 'Chưa có dữ liệu đo từ thiết bị'}</p>
-          <p>Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đóng' : 'ngắt'}</p>
-      {charger.source === 'device' && !charger.offline && <p>{charger.voltage ?? '—'} V · {charger.current ?? '—'} A · {charger.temperature ?? '—'} °C{charger.powerW != null && ` · ${charger.powerW} W`}</p>}
-          {charger.monitoringOnly && <p className="text-sm text-slate-600">Chỉ giám sát. RFID và relay do trụ điều khiển.</p>}
-          {charger.deviceManaged && !charger.monitoringOnly && <button disabled={pending} className="my-2 rounded border px-2 py-1"
-            onClick={() => mutate('/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance', 'PATCH', { maintenance: !(charger.maintenance ?? charger.status === 'maintenance') })}>
-            {(charger.maintenance ?? charger.status === 'maintenance') ? 'Tắt bảo trì' : 'Bật bảo trì'}
+          {station && <Badge tone={stationTone[status]}>{stationLabel[status] || 'Chưa xác định'}</Badge>}
+        </div>
+        <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            ['Tổng số trụ', chargers.data ? devices.length : '—'],
+            ['Trụ sẵn sàng', chargers.data ? devices.filter(item => item.status === 'available' && !item.monitoringOnly && !item.offline).length : '—'],
+            ['Phiên đang mở', sessions.data ? openCount : '—'],
+            ['Chờ thanh toán', sessions.data ? dueCount : '—'],
+          ].map(([label, value]) => <div key={label} className="rounded-xl bg-white/10 px-3 py-2.5">
+            <dt className="text-xs font-medium text-slate-300">{label}</dt>
+            <dd className="mt-1 text-2xl font-bold tabular-nums">{value}</dd>
+          </div>)}
+        </dl>
+      </header>
+
+      {(error || actionError) && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{actionError || error}</p>}
+      {message && <p role="status" className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{message}</p>}
+
+      <section aria-labelledby="charging-devices" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="charging-devices" className="text-xl font-bold text-slate-950">Trụ sạc</h2>
+          {station && <button type="button" aria-expanded={adding} aria-controls="station-charger-form"
+            onClick={() => setAdding(value => !value)}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white hover:bg-teal-800">
+            <Plus size={16} aria-hidden="true" /> Thêm trụ
           </button>}
-          <h4 className="mb-2 mt-4 font-semibold">Phiên sạc</h4>
-          {renderSessions(sessions.data?.filter(session => session.chargerId === charger.id) || [])}
-        </article>
-      ))}
-      {chargers.data && orphanSessions?.length > 0 && (
-        <article className="rounded-xl bg-white p-5">
-          <h3 className="font-bold">Phiên chưa có trụ tương ứng</h3>
-          {renderSessions(orphanSessions)}
-        </article>
-      )}
-      <h2 className="text-xl font-semibold">Cảnh báo an toàn</h2>
-      <AlertList alerts={alerts} />
+        </div>
+        {station && <form id="station-charger-form" hidden={!adding}
+          className="rounded-xl border border-slate-200 bg-white p-3"
+          onSubmit={event => {
+            event.preventDefault();
+            if (code.trim()) mutate('/admin/stations/' + stationId + '/chargers', 'POST', { code: code.trim() });
+          }}>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-slate-700">Mã trụ
+              <input className={control} value={code} onChange={event => setCode(event.target.value)} maxLength={40} required />
+            </label>
+            <button type="submit" className="min-h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50"
+              disabled={pending || !code.trim()}>Lưu trụ</button>
+          </div>
+        </form>}
+        {!chargers.data && !chargers.error && <p role="status" className="text-sm text-slate-600">Đang tải trụ sạc…</p>}
+        {chargers.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Chưa có trụ đăng ký.</p>}
+        <div className="grid gap-3 xl:grid-cols-2">
+          {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending}
+            onMaintenance={(chargerId, maintenance) => mutate('/admin/chargers/' + encodeURIComponent(chargerId) + '/maintenance', 'PATCH', { maintenance })} />)}
+        </div>
+      </section>
+
+      <section aria-labelledby="station-sessions" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <header className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-800"><Activity size={20} aria-hidden="true" /></span>
+            <div><h2 id="station-sessions" className="text-xl font-bold text-slate-950">Phiên sạc</h2>
+              {sessions.data && <p className="text-xs text-slate-600">{filtered.length} / {allSessions.length} phiên</p>}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">Trụ sạc
+              <select className={`max-w-44 ${control}`} value={chargerFilter} onChange={event => { setChargerFilter(event.target.value); setPage(1); }}>
+                <option value="">Tất cả trụ</option>
+                {devices.map(charger => <option key={charger.id} value={charger.id}>{charger.code || charger.id}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">Trạng thái phiên
+              <select className={control} value={sessionFilter} onChange={event => { setSessionFilter(event.target.value); setPage(1); }}>
+                <option value="all">Tất cả phiên</option><option value="open">Đang mở</option><option value="due">Chờ thanh toán</option>
+              </select>
+            </label>
+          </div>
+        </header>
+        {sessions.data ? (visible.length ? <ul className="divide-y divide-slate-100">
+          {visible.map(session => <SessionRow key={session.id} session={session} charger={deviceById.get(session.chargerId)} pending={pending} onStop={stop} />)}
+        </ul> : <p className="p-5 text-sm text-slate-600">{allSessions.length ? 'Không có phiên phù hợp với bộ lọc.' : 'Chưa có phiên sạc.'}</p>)
+          : !sessions.error && <p role="status" className="p-5 text-sm text-slate-600">Đang tải phiên sạc…</p>}
+        {pageCount > 1 && <nav aria-label="Phân trang phiên sạc" className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-sm sm:px-5">
+          <p className="text-slate-600">Trang {currentPage}/{pageCount}</p>
+          <div className="flex gap-2">
+            <button type="button" className={`${control} disabled:opacity-50`} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trước</button>
+            <button type="button" className={`${control} disabled:opacity-50`} disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Sau</button>
+          </div>
+        </nav>}
+      </section>
+
+      <section aria-labelledby="station-alerts" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm sm:p-5">
+        <h2 id="station-alerts" className="flex items-center gap-2 text-lg font-bold text-slate-950">
+          {alerts.data?.length ? <CircleAlert size={19} className="text-amber-700" aria-hidden="true" />
+            : <ShieldCheck size={19} className="text-slate-500" aria-hidden="true" />} Cảnh báo an toàn
+        </h2>
+        <AlertList alerts={alerts} />
+      </section>
     </section>
   );
 }
