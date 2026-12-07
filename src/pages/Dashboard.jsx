@@ -17,20 +17,23 @@ export default function Dashboard({ token, onUnauthorized }) {
   if (stationId) params.set('stationId', stationId);
   if (chargerId) params.set('chargerId', chargerId);
   const energy = useMonitor('/admin/energy-report?' + params, token, onUnauthorized, 0, 60000);
+  const inventory = stations.data?.filter(station => String(station.name ?? '').trim() ||
+    chargers.data?.some(charger => charger.stationId === station.id));
+  const hiddenCount = (stations.data?.length || 0) - (inventory?.length || 0);
   const totals = [
-    ['Trạm sạc', stations.data?.length, MapPin],
+    ['Trạm sạc', inventory?.length, MapPin],
     ['Trụ sạc', chargers.data?.length, PlugZap],
     ['Trụ đang sạc', chargers.data?.filter(charger => charger.status === 'charging').length, Zap],
     ['Trụ mất kết nối', chargers.data?.filter(charger => charger.status === 'offline').length, WifiOff],
   ];
-  const stationStats = new Map((stations.data || []).map(station => [station.id, {
+  const stationStats = new Map((inventory || []).map(station => [station.id, {
     id: station.id, name: station.name, total: 0, available: 0, charging: 0, attention: 0,
   }]));
   for (const charger of chargers.data || []) {
     const row = stationStats.get(charger.stationId);
     if (!row) continue;
     row.total++;
-    if (charger.status === 'available') row.available++;
+    if (charger.status === 'available' && !charger.monitoringOnly) row.available++;
     if (charger.status === 'charging') row.charging++;
     if (['faulted', 'offline'].includes(charger.status)) row.attention++;
   }
@@ -53,18 +56,22 @@ export default function Dashboard({ token, onUnauthorized }) {
       <section className="space-y-3 rounded-xl bg-white p-4 shadow-sm sm:p-6">
         <h2 className="text-xl font-bold">Tình trạng từng trạm</h2>
         {!stations.data || !chargers.data ? <p>{stations.error || chargers.error ? 'Chưa tải được trạng thái.' : 'Đang tải trạng thái…'}</p>
-          : stationRows.length === 0 ? <p>Chưa có trạm sạc.</p> : <div className="overflow-x-auto">
-            <table className="w-full whitespace-nowrap text-left text-sm">
-              <thead><tr className="border-b text-slate-600">
-                {['Trạm', 'Tổng trụ', 'Sẵn sàng', 'Đang sạc', 'Lỗi hoặc mất kết nối'].map(label => <th scope="col" key={label} className="p-2">{label}</th>)}
-              </tr></thead>
-              <tbody>{stationRows.map(row => <tr key={row.id} className="border-b border-slate-100">
-                <th scope="row" className="p-2 font-medium"><Link className="text-blue-700 underline" to={`/admin/stations/${encodeURIComponent(row.id)}`}>{row.name || row.id}</Link></th>
-                <td className="p-2">{row.total}</td><td className="p-2">{row.available}</td><td className="p-2">{row.charging}</td>
-                <td className={row.attention ? 'p-2 font-semibold text-red-700' : 'p-2'}>{row.attention}</td>
-              </tr>)}</tbody>
-            </table>
+          : stationRows.length === 0 ? <p>Chưa có trạm sạc.</p> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {stationRows.map(row => <article key={row.id} className="rounded-xl border border-slate-200 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <Link className="font-semibold text-slate-900 hover:underline" to={`/admin/stations/${encodeURIComponent(row.id)}`}>{row.name || row.id}</Link>
+                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium">{row.total} trụ</span>
+              </div>
+              <dl className="mt-3 grid grid-cols-3 gap-2 text-xs text-slate-600">
+                {[['Sẵn sàng', row.available], ['Đang sạc', row.charging], ['Cần kiểm tra', row.attention]].map(([label, value]) =>
+                  <div key={label} className="rounded-lg bg-slate-50 p-2"><dt>{label}</dt>
+                    <dd className={`mt-1 text-lg font-semibold tabular-nums ${label === 'Cần kiểm tra' && value ? 'text-red-700' : 'text-slate-900'}`}>{value}</dd></div>)}
+              </dl>
+            </article>)}
           </div>}
+        {hiddenCount > 0 && chargers.data && <Link className="text-sm text-slate-600 underline" to="/admin/stations">
+          Xem {hiddenCount} bản ghi chưa có tên hoặc trụ trong danh mục
+        </Link>}
       </section>
       <section className="space-y-4 rounded-xl bg-white p-4 shadow-sm sm:p-6">
         <h2 className="text-xl font-bold">Điện năng tiêu thụ</h2>

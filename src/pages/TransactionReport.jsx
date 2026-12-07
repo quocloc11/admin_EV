@@ -8,6 +8,9 @@ const categoryLabels = {
   topup: 'Nạp ví',
   unknown: 'Chưa xác định',
 };
+const statusLabels = { completed: 'Hoàn tất', success: 'Thành công', pending: 'Đang chờ', failed: 'Thất bại', cancelled: 'Đã hủy' };
+const categoryColors = { chargingConfirmed: 'bg-emerald-50 text-emerald-900', chargingUnconfirmed: 'bg-amber-50 text-amber-900', topup: 'bg-blue-50 text-blue-900', unknown: 'bg-slate-100 text-slate-700' };
+const pageSize = 20;
 const headings = [
   ['chargingConfirmed', 'Doanh thu sạc đã xác nhận'],
   ['chargingUnconfirmed', 'Giá trị sạc chưa xác nhận'],
@@ -36,16 +39,28 @@ export default function TransactionReport({ title, showRevenue = false, token, o
   const [query, setQuery] = useState('');
   const [revision, setRevision] = useState(0);
   const [filterError, setFilterError] = useState('');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
+  const [page, setPage] = useState(1);
   const [byCharger, setByCharger] = useState(false);
   const { data, error } = useMonitor('/admin/transaction-report' + query, token, onUnauthorized, revision, null);
   const displayedHeadings = showRevenue ? headings.filter(([key]) => key === 'chargingConfirmed') : headings;
-  const displayedTransactions = data?.transactions.filter(tx => !showRevenue || tx.category === 'chargingConfirmed') || [];
+
   const confirmed = data?.categories.chargingConfirmed;
   const average = confirmed?.count ? Math.round(confirmed.amount / confirmed.count) : null;
-  const stations = useMonitor(showRevenue ? '/admin/stations' : null, token, onUnauthorized);
-  const chargers = useMonitor(showRevenue ? '/chargers' : null, token, onUnauthorized);
+  const stations = useMonitor('/admin/stations', token, onUnauthorized);
+  const chargers = useMonitor('/chargers', token, onUnauthorized);
   const stationNames = new Map(stations.data?.map(station => [station.id, station.name]));
   const chargerCodes = new Map(chargers.data?.map(charger => [charger.id, charger.code]));
+  const term = search.trim().toLocaleLowerCase('vi-VN');
+  const displayedTransactions = (data?.transactions || []).filter(tx =>
+    (showRevenue ? tx.category === 'chargingConfirmed' : !category || tx.category === category) &&
+    (!term || [tx.id, tx.stationId, tx.chargerId, stationNames.get(tx.stationId), chargerCodes.get(tx.chargerId)]
+      .some(value => String(value ?? '').toLocaleLowerCase('vi-VN').includes(term))));
+  const pageCount = Math.max(1, Math.ceil(displayedTransactions.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const offset = (currentPage - 1) * pageSize;
+  const pageRows = displayedTransactions.slice(offset, offset + pageSize);
   const groups = data?.[byCharger ? 'byCharger' : 'byStation'] || [];
   const chart = groups.map(group => ({ ...group, label: groupLabel(group, byCharger, stationNames, chargerCodes) }));
 
@@ -67,6 +82,7 @@ export default function TransactionReport({ title, showRevenue = false, token, o
     if (minAmount !== '') params.set('minAmount', minAmount);
     if (maxAmount !== '') params.set('maxAmount', maxAmount);
     setFilterError('');
+    setPage(1);
     setQuery(params.size ? `?${params}` : '');
     setRevision(value => value + 1);
   }
@@ -77,12 +93,13 @@ export default function TransactionReport({ title, showRevenue = false, token, o
     setMinAmount('');
     setMaxAmount('');
     setFilterError('');
+    setPage(1);
     setQuery('');
     setRevision(value => value + 1);
   }
 
   return (
-    <section className="mx-auto max-w-7xl space-y-6 p-6 md:p-8">
+    <section className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8">
       <h1 className="text-3xl font-bold text-slate-900">{title}</h1>
       <form onSubmit={applyFilter} className="flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-medium">Từ ngày
@@ -167,26 +184,47 @@ export default function TransactionReport({ title, showRevenue = false, token, o
         )}
 
         <section className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
-          <h2 className="text-xl font-semibold">Giao dịch trong kết quả</h2>
-          <p className="text-sm text-slate-600">{showRevenue ? 'Khoảng tiền áp dụng cho số thực thu của từng phiên sạc.' : 'Số tiền của giao dịch sạc đã xác nhận là số đã trừ ví. Các dòng còn lại hiển thị giá trị ghi nhận.'}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-xl font-semibold">Giao dịch trong kết quả</h2>
+              <p className="text-sm text-slate-600">{displayedTransactions.length} giao dịch phù hợp</p></div>
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              <input type="search" aria-label="Tìm giao dịch" placeholder="Mã giao dịch, trạm hoặc trụ"
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm sm:w-60"
+                value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
+              {!showRevenue && <select aria-label="Loại giao dịch" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                value={category} onChange={event => { setCategory(event.target.value); setPage(1); }}>
+                <option value="">Tất cả loại</option>
+                {Object.entries(categoryLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>}
+            </div>
+          </div>
+          <p className="text-sm text-slate-600">{showRevenue ? 'Khoảng tiền áp dụng cho số thực thu của từng phiên sạc.' : 'Số tiền của giao dịch sạc đã xác nhận là số đã thu. Các dòng còn lại hiển thị giá trị ghi nhận.'}</p>
           {displayedTransactions.length === 0 ? <p>Không có giao dịch phù hợp.</p> : (
             <div className="overflow-x-auto">
-              <table aria-label="Giao dịch trong kết quả" className="w-full text-left">
-                <thead><tr>{['Mã', 'Phân loại', 'Trạm', 'Trụ', 'Ngày', 'Trạng thái gốc', 'Số tiền'].map(label => (
+              <table aria-label="Giao dịch trong kết quả" className="w-full min-w-[730px] text-left text-sm">
+                <thead className="bg-slate-50 text-slate-600"><tr>{['Mã', 'Phân loại', 'Trạm', 'Trụ', 'Ngày', 'Trạng thái gốc', 'Số tiền'].map(label => (
                   <th key={label} scope="col" className="p-2">{label}</th>
                 ))}</tr></thead>
-                <tbody>{displayedTransactions.map(tx => (
+                <tbody>{pageRows.map(tx => (
                   <tr key={tx.id} className="border-t border-slate-100">
-                    <th scope="row" className="p-2 font-medium">{tx.id}</th>
-                    <td className="p-2">{categoryLabels[tx.category]}</td>
+                    <th scope="row" className="p-2 font-mono text-xs font-medium">{tx.id}</th>
+                    <td className="p-2"><span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${categoryColors[tx.category] || categoryColors.unknown}`}>{categoryLabels[tx.category] || categoryLabels.unknown}</span></td>
                     <td className="p-2">{stationNames.get(tx.stationId) || tx.stationId || '—'}</td><td className="p-2">{chargerCodes.get(tx.chargerId) || tx.chargerId || '—'}</td>
                     <td className="p-2">{tx.date ? dateFormat.format(new Date(tx.date)) : '—'}</td>
-                    <td className="p-2">{tx.status || '—'}</td><td className="p-2 tabular-nums">{formatAmount(tx.amount)}</td>
+                    <td className="p-2">{statusLabels[tx.status] || tx.status || '—'}</td><td className="whitespace-nowrap p-2 font-semibold tabular-nums">{formatAmount(tx.amount)}</td>
                   </tr>
                 ))}</tbody>
               </table>
             </div>
           )}
+          {pageCount > 1 && <nav aria-label="Phân trang giao dịch" className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-sm">
+            <p>Hiển thị {offset + 1}–{offset + pageRows.length} / {displayedTransactions.length}</p>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={currentPage === 1} className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-40" onClick={() => setPage(currentPage - 1)}>Trước</button>
+              <span>Trang {currentPage}/{pageCount}</span>
+              <button type="button" disabled={currentPage === pageCount} className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-40" onClick={() => setPage(currentPage + 1)}>Sau</button>
+            </div>
+          </nav>}
         </section>
       </>}
     </section>

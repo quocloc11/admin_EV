@@ -11,6 +11,7 @@ const StationManager = ({ token, onUnauthorized }) => {
   const [price, setPrice] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [revision, setRevision] = useState(0);
   const [mutationError, setMutationError] = useState('');
@@ -26,6 +27,7 @@ const StationManager = ({ token, onUnauthorized }) => {
   }
 
   function selectStation(station) {
+    setFormOpen(Boolean(station));
     setEditingId(station?.id ?? null);
     setStationName(station?.name ?? '');
     setLocation(station?.location ?? '');
@@ -71,15 +73,19 @@ const StationManager = ({ token, onUnauthorized }) => {
   });
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
-      <h1 className="text-3xl font-bold text-gray-800 mb-8">Quản lý trạm sạc</h1>
+    <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold tracking-tight text-slate-950">Quản lý trạm sạc</h1>
+        <button type="button" className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white"
+          onClick={() => { selectStation(null); setFormOpen(true); }}>Thêm trạm</button>
+      </header>
 
       {(error || mutationError) && <p role="alert" className="mb-4 text-red-700">{mutationError || error}</p>}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+      <div className="space-y-4">
         {/* Cột trái: Form thêm trạm */}
-        <div className="bg-white p-6 rounded-xl shadow-sm h-fit">
+        {formOpen && <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
           <h2 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2">{editingId ? 'Sửa thông tin trạm' : 'Thêm trạm mới'}</h2>
-          <form onSubmit={handleSave} className="space-y-4">
+          <form onSubmit={handleSave} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1">Tên Trạm</label>
               <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={stationName} onChange={(e) => setStationName(e.target.value)} required placeholder="VD: Trạm Sạc C1" />
@@ -100,12 +106,12 @@ const StationManager = ({ token, onUnauthorized }) => {
             <button type="submit"  disabled={saving} className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
               {editingId ? 'Lưu thông tin' : 'Tạo trạm'}
             </button>
-            {editingId && <button type="button" onClick={() => selectStation(null)}>Hủy chỉnh sửa</button>}
+            <button type="button" onClick={() => selectStation(null)} className="rounded-lg border border-slate-200 px-4 py-2">Hủy</button>
           </form>
-        </div>
+        </div>}
 
         {/* Cột phải: Bảng danh sách trạm */}
-        <div className="xl:col-span-2 bg-white rounded-xl shadow-sm overflow-hidden">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
           {/* Khu vực Tìm kiếm & Lọc */}
           <div className="p-6 border-b border-gray-100 flex flex-col sm:flex-row justify-between items-center gap-4">
@@ -137,7 +143,7 @@ const StationManager = ({ token, onUnauthorized }) => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="min-w-[760px] w-full text-left border-collapse">
               <thead>
                 <tr className="bg-gray-50 text-gray-600 text-sm uppercase">
                   <th className="p-4 font-semibold">Tên trạm</th>
@@ -151,8 +157,9 @@ const StationManager = ({ token, onUnauthorized }) => {
               <tbody className="divide-y divide-gray-100">
                 {filteredStations.length > 0 ? filteredStations.map((station) => (
                   <tr key={station.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="p-4 font-medium text-gray-800">{station.name}</td>
-                    <td className="p-4 text-gray-600">{station.location}</td>
+                    <td className="p-4 font-medium text-gray-800">{station.name || station.id}
+                      {!station.name && <p className="text-xs font-normal text-slate-500">Chưa có tên trạm</p>}</td>
+                    <td className="p-4 text-gray-600">{station.location || '—'}</td>
                     <td className="p-4 text-gray-500 text-sm font-mono">{chargerInventory.data ? chargerCounts.get(station.id) || 0 : '—'}</td>
                     <td className="p-4 whitespace-nowrap text-sm tabular-nums">{Number.isFinite(station.price_per_kwh)
                       ? station.price_per_kwh.toLocaleString('vi-VN') + ' ₫/kWh' : 'Chưa cấu hình'}</td>
@@ -165,7 +172,7 @@ const StationManager = ({ token, onUnauthorized }) => {
                       </span>
                       <p className="mt-1 text-xs text-gray-500">{station.deviceProtocol === 'v2' ? 'Phiên RFID qua backend' : 'Chưa bật phiên RFID'}</p>
                     </td>
-                    <td className="p-4 flex items-center justify-center space-x-2">
+                    <td className="p-4"><div className="flex items-center justify-center gap-2 whitespace-nowrap">
                       <Link to={`/admin/stations/${encodeURIComponent(station.id)}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">
                         Quản lý trụ
                       </Link>
@@ -174,7 +181,7 @@ const StationManager = ({ token, onUnauthorized }) => {
                       </button>
                       <button aria-label="Xóa trạm" disabled={saving} onClick={() => handleDelete(station.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
                         <Trash2 size={18} />
-                      </button>
+                      </button></div>
                     </td>
                   </tr>
                 )) : (
