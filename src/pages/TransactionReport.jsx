@@ -211,7 +211,7 @@ export default function TransactionReport({ title, showRevenue = false, token, o
                     <td className="p-2"><span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${categoryColors[tx.category] || categoryColors.unknown}`}>{categoryLabels[tx.category] || categoryLabels.unknown}</span></td>
                     <td className="p-2">{stationNames.get(tx.stationId) || tx.stationId || '—'}</td><td className="p-2">{chargerCodes.get(tx.chargerId) || tx.chargerId || '—'}</td>
                     <td className="p-2">{tx.date ? dateFormat.format(new Date(tx.date)) : '—'}</td>
-                    <td className="p-2">{statusLabels[tx.status] || tx.status || '—'}</td><td className="whitespace-nowrap p-2 font-semibold tabular-nums">{formatAmount(tx.amount)}</td>
+                    <td className="p-2">{tx.receivableStatus === 'voided' ? 'Đã hủy khoản phải thu' : statusLabels[tx.status] || tx.status || '—'}</td><td className="whitespace-nowrap p-2 font-semibold tabular-nums">{formatAmount(tx.amount)}</td>
                   </tr>
                 ))}</tbody>
               </table>

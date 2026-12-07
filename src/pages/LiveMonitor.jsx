@@ -78,12 +78,16 @@ function ChargingDevice({ charger, pending, onMaintenance }) {
   );
 }
 
-function SessionRow({ session, charger, pending, onStop }) {
+function SessionRow({ session, charger, pending, onStop, onVoid }) {
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [reason, setReason] = useState('');
   const receipt = session.receipt;
   const open = isOpen(session);
   const time = receipt?.endedAt || session.endedAt;
   const raw = receipt?.energyChargeBeforeRoundingVnd;
-  const paymentLabel = receipt?.dueVnd > 0 ? 'Chờ thanh toán'
+  const voided = receipt?.paymentStatus === 'voided';
+  const canVoid = !open && ['pending', 'due'].includes(receipt?.paymentStatus) && receipt.dueVnd > 0;
+  const paymentLabel = voided ? 'Đã hủy khoản phải thu' : receipt?.dueVnd > 0 ? 'Chờ thanh toán'
     : receipt?.totalVnd === 0 ? 'Không phát sinh phí'
       : receipt?.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chưa xác nhận';
   const paymentTone = receipt?.dueVnd > 0 ? 'warning' : receipt?.paymentStatus === 'paid' && receipt.totalVnd > 0 ? 'ready' : 'neutral';
@@ -115,6 +119,30 @@ function SessionRow({ session, charger, pending, onStop }) {
             <Stat label="Còn phải trả" value={number(receipt.dueVnd, '₫', 0)} />
           </>}
         </dl>
+        {voided && <p className="break-words text-sm text-slate-700">
+          Đã hủy {number(receipt.voidedVnd, '₫', 0)}
+          {receipt.voidedAt ? ` · ${dateTime(receipt.voidedAt)}` : ''}
+          {session.voidReason ? ` · Lý do: ${session.voidReason}` : ''}
+        </p>}
+        {canVoid && (voidOpen ? <form className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3"
+          onSubmit={async event => {
+            event.preventDefault();
+            if (await onVoid(session.id, { reason: reason.trim(), expectedDueVnd: receipt.dueVnd })) {
+              setVoidOpen(false);
+              setReason('');
+            }
+          }}>
+          <p className="text-sm text-amber-950">Xác nhận hủy {number(receipt.dueVnd, '₫', 0)} còn phải thu. Khoản đã thu vẫn được giữ trong lịch sử.</p>
+          <label className="flex flex-col gap-1 text-sm font-medium">Lý do hủy
+            <textarea className="rounded-lg border border-amber-300 bg-white p-2" value={reason} maxLength={250}
+              rows={2} onChange={event => setReason(event.target.value)} required />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={pending || !reason.trim()} className="rounded-lg bg-amber-800 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">Xác nhận hủy khoản thu</button>
+            <button type="button" disabled={pending} className="rounded-lg border border-amber-300 px-3 py-1.5 text-sm" onClick={() => setVoidOpen(false)}>Quay lại</button>
+          </div>
+        </form> : <button type="button" disabled={pending} onClick={() => setVoidOpen(true)}
+          className="rounded-lg border border-amber-200 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-50">Hủy khoản phải thu</button>)}
         {receipt?.totalVnd === 0 && raw > 0 && <p className="text-xs text-slate-600">
           Tiền điện trước làm tròn {raw < 0.000001 ? '< 0,000001 ₫' : number(raw, '₫', 6)}.
         </p>}
@@ -169,10 +197,12 @@ export default function LiveMonitor({ token, onUnauthorized }) {
       await api(path, { method, body, token });
       setRevision(value => value + 1);
       if (body?.code) { setCode(''); setAdding(false); }
-      setMessage(body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
+      setMessage(path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
+      return true;
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
       else setActionError(error.message);
+      return false;
     } finally {
       setPending(false);
     }
@@ -267,7 +297,8 @@ export default function LiveMonitor({ token, onUnauthorized }) {
           </div>
         </header>
         {sessions.data ? (visible.length ? <ul className="divide-y divide-slate-100">
-          {visible.map(session => <SessionRow key={session.id} session={session} charger={deviceById.get(session.chargerId)} pending={pending} onStop={stop} />)}
+          {visible.map(session => <SessionRow key={session.id} session={session} charger={deviceById.get(session.chargerId)} pending={pending} onStop={stop}
+            onVoid={(sessionId, body) => mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/void-receivable', 'POST', body)} />)}
         </ul> : <p className="p-5 text-sm text-slate-600">{allSessions.length ? 'Không có phiên phù hợp với bộ lọc.' : 'Chưa có phiên sạc.'}</p>)
           : !sessions.error && <p role="status" className="p-5 text-sm text-slate-600">Đang tải phiên sạc…</p>}
         {pageCount > 1 && <nav aria-label="Phân trang phiên sạc" className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-sm sm:px-5">
