@@ -80,7 +80,7 @@ const Login = ({ onLoginSuccess, admin = false }) => {
             </div>
 
             <BusyButton
-              type="submit" busy={pending} busyLabel="Đang đăng nhập…"
+              type="submit" busy={pending} busyLabel="Đang đăng nhập…" spinnerSize={24}
               className="w-full bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700 transition duration-200 mt-4"
             >
               Đăng nhập
