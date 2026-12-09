@@ -1,3 +1,4 @@
+import { useConfirm } from '../components/ConfirmDialog';
 // src/pages/StationManager.jsx
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -6,6 +7,7 @@ import { api } from '../services/api';
 import { useMonitor } from '../services/useMonitor';
 
 const StationManager = ({ token, onUnauthorized }) => {
+  const ask = useConfirm();
   const [stationName, setStationName] = useState('');
   const [location, setLocation] = useState('');
   const [price, setPrice] = useState('');
@@ -60,7 +62,8 @@ const StationManager = ({ token, onUnauthorized }) => {
   }
 
   async function handleDelete(id) {
-    if (window.confirm('Bạn có chắc chắn muốn xóa trạm sạc này?')) {
+    if (await ask({ title: 'Xóa trạm sạc', confirmLabel: 'Xóa trạm', danger: true,
+      description: `Xóa ${stations.find(station => station.id === id)?.name || id} khỏi danh mục. Trạm có dữ liệu liên kết có thể bị từ chối xóa.` })) {
       const deleted = await save(`/admin/stations/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (deleted && editingId === id) selectStation(null);
     }

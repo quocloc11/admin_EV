@@ -1,3 +1,4 @@
+import ConfirmProvider from './components/ConfirmDialog';
 // src/App.jsx
 import { useCallback, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
@@ -114,7 +115,7 @@ function AdminPortal() {
             <Route path="users" element={<UsersRFID token={token} onUnauthorized={handleLogout} />} />
             <Route path="transactions" element={<TransactionHistory token={token} onUnauthorized={handleLogout} />} />
             <Route path="billing" element={<Billing token={token} onUnauthorized={handleLogout} />} />
-            <Route path="settings" element={<Settings />} />
+            <Route path="settings" element={<Settings token={token} onUnauthorized={handleLogout} />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </main>
@@ -125,7 +126,7 @@ function AdminPortal() {
 
 export default function App() {
   return <Router><Routes>
-    <Route path="/admin/*" element={<AdminPortal />} />
+    <Route path="/admin/*" element={<ConfirmProvider><AdminPortal /></ConfirmProvider>} />
     <Route path="/*" element={<UserPortal />} />
   </Routes></Router>;
 }

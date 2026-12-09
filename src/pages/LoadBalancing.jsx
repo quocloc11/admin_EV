@@ -1,3 +1,4 @@
+import { useConfirm } from '../components/ConfirmDialog';
 import { useState } from 'react';
 import { Activity, FlaskConical, Zap } from 'lucide-react';
 import { api } from '../services/api';
@@ -6,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { describeUpdate, useMonitor } from '../services/useMonitor';
 
 export default function LoadBalancing({ token, onUnauthorized }) {
+  const ask = useConfirm();
   const [chargerId, setChargerId] = useState('');
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(false);
@@ -27,7 +29,8 @@ export default function LoadBalancing({ token, onUnauthorized }) {
   const tests = (alerts.data || []).filter(alert => alert.reason === 'overload_test' && alert.chargerId === chargerId).slice(0, 5);
 
   async function runTest() {
-    if (!ready || !window.confirm(`Mô phỏng quá tải trên ${charger.code || charger.id}? Thiết bị sẽ được yêu cầu dừng phiên đang sạc.`)) return;
+    if (!ready || !await ask({ title: 'Mô phỏng quá tải', confirmLabel: 'Chạy kiểm thử',
+      description: `Thiết bị ${charger.code || charger.id} sẽ được yêu cầu dừng phiên đang sạc.` })) return;
     setPending(true);
     setFeedback(null);
     try {

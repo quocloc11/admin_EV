@@ -1,3 +1,4 @@
+import { useConfirm } from '../components/ConfirmDialog';
 import { Activity, ArrowLeft, ChevronDown, CircleAlert, MapPin, PlugZap, Plus, ShieldCheck, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../services/api';
@@ -170,6 +171,7 @@ function SessionRow({ session, charger, pending, onStop, onVoid, onCancel }) {
 }
 
 export default function LiveMonitor({ token, onUnauthorized }) {
+  const ask = useConfirm();
   const { id } = useParams();
   const stationId = encodeURIComponent(id);
   const [sessionFilter, setSessionFilter] = useState('all');
@@ -221,8 +223,9 @@ export default function LiveMonitor({ token, onUnauthorized }) {
     }
   }
 
-  function stop(sessionId) {
-    if (window.confirm('Gửi yêu cầu dừng sạc khẩn cấp cho phiên này?')) {
+  async function stop(sessionId) {
+    if (await ask({ title: 'Dừng sạc từ xa', confirmLabel: 'Gửi lệnh dừng', danger: true,
+      description: 'Thiết bị sẽ nhận yêu cầu dừng. Phiên chỉ kết thúc khi thiết bị xác nhận relay đã ngắt.' })) {
       mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/remote-stop', 'POST');
     }
   }
@@ -314,8 +317,9 @@ export default function LiveMonitor({ token, onUnauthorized }) {
         </header>
         {sessions.data ? (visible.length ? <ul className="divide-y divide-slate-100">
           {visible.map(session => <SessionRow key={session.id} session={session} charger={deviceById.get(session.chargerId)} pending={pending} onStop={stop}
-            onCancel={sessionId => {
-              if (window.confirm('Xác nhận đã kiểm tra trụ, relay đã ngắt và phiên này chưa từng cấp điện?')) {
+            onCancel={async sessionId => {
+              if (await ask({ title: 'Hủy phiên chưa bắt đầu', confirmLabel: 'Hủy phiên',
+                description: 'Chỉ xác nhận nếu đã kiểm tra relay đang ngắt và phiên này chưa từng cấp điện.' })) {
                 mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/cancel-unstarted', 'POST', { confirmed: true });
               }
             }}
