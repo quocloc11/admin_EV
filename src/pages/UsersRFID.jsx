@@ -10,7 +10,7 @@ export default function UsersRFID({ token, onUnauthorized }) {
   const [uid, setUid] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const result = useMonitor('/admin/rfid', token, onUnauthorized, revision);
+  const result = useMonitor('/admin/rfid', token, onUnauthorized, revision, null);
 
   async function link(event) {
     event.preventDefault();

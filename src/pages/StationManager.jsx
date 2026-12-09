@@ -1,5 +1,5 @@
 import { BusyButton, LoadingStatus, Spinner } from '../components/Loading';
-import { useConfirm } from '../components/ConfirmDialog';
+import { useConfirm } from '../components/useConfirm';
 // src/pages/StationManager.jsx
 import { useState } from 'react';
 import { Link } from 'react-router-dom';

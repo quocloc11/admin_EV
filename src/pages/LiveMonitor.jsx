@@ -1,6 +1,6 @@
 import DeviceSetup from '../components/DeviceSetup';
 import { BusyButton, LoadingStatus } from '../components/Loading';
-import { useConfirm } from '../components/ConfirmDialog';
+import { useConfirm } from '../components/useConfirm';
 import { Activity, ArrowLeft, ChevronDown, CircleAlert, MapPin, PlugZap, Plus, ShieldCheck, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../services/api';
@@ -209,10 +209,10 @@ function StationDetail({ id, token, onUnauthorized }) {
   const [pending, setPending] = useState(null);
   const [message, setMessage] = useState('');
   const [actionError, setActionError] = useState('');
-  const alerts = useMonitor(`/admin/alerts?stationId=${stationId}`, token, onUnauthorized, revision);
-  const stations = useMonitor('/admin/stations', token, onUnauthorized, revision);
+  const alerts = useMonitor(`/admin/alerts?stationId=${stationId}`, token, onUnauthorized, revision, 30000);
+  const stations = useMonitor('/admin/stations', token, onUnauthorized, revision, 60000);
   const chargers = useMonitor(`/chargers?stationId=${stationId}`, token, onUnauthorized, revision);
-  const sessions = useMonitor(`/admin/stations/${stationId}/sessions`, token, onUnauthorized, revision);
+  const sessions = useMonitor(`/admin/stations/${stationId}/sessions`, token, onUnauthorized, revision, 30000);
   const station = stations.data?.find(item => item.id === id);
   const error = stations.error || chargers.error || sessions.error;
   const devices = chargers.data || [];

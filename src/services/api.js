@@ -26,6 +26,7 @@ export async function api(path, { token, body, method = 'GET', signal } = {}) {
   if (!response.ok) {
     const error = new Error(payload.message || `Yêu cầu thất bại (${response.status})`);
     error.status = response.status;
+    error.code = payload.code;
     throw error;
   }
   return payload;

@@ -8,22 +8,40 @@ export function useMonitor(path, token, onUnauthorized, revision = 0, interval =
     if (!path) return;
     const controller = new AbortController();
     let timer;
+    let quotaRetryAt = 0;
+    let running = false;
     async function refresh() {
+      if (running || (interval !== null && document.hidden)) return;
+      running = true;
+      let delay = interval;
       try {
         const { data } = await api(path, { token, signal: controller.signal });
         if (!controller.signal.aborted) setResult({ path, data, error: '' });
       } catch (error) {
         if (controller.signal.aborted) return;
+        if (error.code === 'FIRESTORE_RESOURCE_EXHAUSTED') {
+          quotaRetryAt = Date.now() + 60000;
+          delay = Math.max(interval ?? 0, 60000);
+        }
         if ([401, 403].includes(error.status)) onUnauthorized();
         setResult(previous => ({
           path, data: previous.path === path ? previous.data : null, error: error.message,
         }));
       } finally {
-        if (!controller.signal.aborted && interval !== null) timer = setTimeout(refresh, interval);
+        running = false;
+        if (!controller.signal.aborted && interval !== null && !document.hidden) timer = setTimeout(refresh, delay);
       }
     }
+    function onVisibility() {
+      if (interval === null) return;
+      if (document.hidden) clearTimeout(timer);
+      else if (quotaRetryAt > Date.now()) timer = setTimeout(refresh, quotaRetryAt - Date.now());
+      else refresh();
+    }
+    document.addEventListener('visibilitychange', onVisibility);
     refresh();
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       controller.abort();
       clearTimeout(timer);
     };

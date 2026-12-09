@@ -1,9 +1,9 @@
 import { BusyButton, LoadingStatus } from '../components/Loading';
-import { useConfirm } from '../components/ConfirmDialog';
+import { useConfirm } from '../components/useConfirm';
 import { useState } from 'react';
 import { Activity, FlaskConical, Zap } from 'lucide-react';
 import { api } from '../services/api';
-import { overloadTestStatus } from './AlertList';
+import { overloadTestStatus } from '../services/alertStatus';
 import { Link } from 'react-router-dom';
 import { describeUpdate, useMonitor } from '../services/useMonitor';
 
@@ -22,8 +22,8 @@ export default function LoadBalancing({ token, onUnauthorized }) {
 
   const charger = chargers.find(item => item.id === chargerId);
   const scope = charger?.stationId ? encodeURIComponent(charger.stationId) : '';
-  const sessions = useMonitor(scope ? `/admin/stations/${scope}/sessions` : null, token, onUnauthorized, revision, 5000);
-  const alerts = useMonitor(scope ? `/admin/alerts?stationId=${scope}` : null, token, onUnauthorized, revision, 5000);
+  const sessions = useMonitor(scope ? `/admin/stations/${scope}/sessions` : null, token, onUnauthorized, revision, 15000);
+  const alerts = useMonitor(scope ? `/admin/alerts?stationId=${scope}` : null, token, onUnauthorized, revision, 15000);
   const active = sessions.data?.find(item => item.chargerId === chargerId && item.status === 'charging');
   const ready = charger?.status === 'charging' && charger.relayClosed === true && charger.deviceManaged &&
     !charger.monitoringOnly && !charger.offline && !charger.maintenance && active && !active.stopRequestedAt;

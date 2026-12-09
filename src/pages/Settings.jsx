@@ -2,7 +2,7 @@ import { BusyButton } from '../components/Loading';
 import { useState } from 'react';
 import { CreditCard, Database, Receipt, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useConfirm } from '../components/ConfirmDialog';
+import { useConfirm } from '../components/useConfirm';
 import { useMonitor } from '../services/useMonitor';
 import { api } from '../services/api';
 

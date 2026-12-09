@@ -1,11 +1,6 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CircleAlert } from 'lucide-react';
-
-const ConfirmContext = createContext(null);
-
-export function useConfirm() {
-  return useContext(ConfirmContext);
-}
+import { ConfirmContext } from './useConfirm';
 
 export default function ConfirmProvider({ children }) {
   const dialog = useRef(null);

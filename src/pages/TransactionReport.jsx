@@ -49,8 +49,8 @@ export default function TransactionReport({ title, showRevenue = false, token, o
 
   const confirmed = data?.categories.chargingConfirmed;
   const average = confirmed?.count ? Math.round(confirmed.amount / confirmed.count) : null;
-  const stations = useMonitor('/admin/stations', token, onUnauthorized);
-  const chargers = useMonitor('/chargers', token, onUnauthorized);
+  const stations = useMonitor('/admin/stations', token, onUnauthorized, 0, null);
+  const chargers = useMonitor('/chargers', token, onUnauthorized, 0, null);
   const stationNames = new Map(stations.data?.map(station => [station.id, station.name]));
   const chargerCodes = new Map(chargers.data?.map(charger => [charger.id, charger.code]));
   const term = search.trim().toLocaleLowerCase('vi-VN');
