@@ -1,3 +1,4 @@
+import DeviceSetup from '../components/DeviceSetup';
 import { BusyButton, LoadingStatus } from '../components/Loading';
 import { useConfirm } from '../components/ConfirmDialog';
 import { Activity, ArrowLeft, ChevronDown, CircleAlert, MapPin, PlugZap, Plus, ShieldCheck, Wrench } from 'lucide-react';
@@ -44,7 +45,7 @@ function Stat({ label, value }) {
   </div>;
 }
 
-function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, showSimulatedVoltage }) {
+function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyBusy, onDeviceKey, statusLabel, showSimulatedVoltage }) {
   const isMaintenance = charger.maintenance ?? charger.status === 'maintenance';
   const live = charger.source === 'device' && !charger.offline && charger.status !== 'offline';
   return (
@@ -54,10 +55,10 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, show
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-800"><PlugZap size={20} aria-hidden="true" /></span>
           <div className="min-w-0">
             <h3 className="break-all font-bold text-slate-950">{charger.code || charger.id}</h3>
-            <p className="text-xs text-slate-600">{charger.lastSeenAt ? describeUpdate(charger.lastSeenAt) : 'Chưa nhận tín hiệu thiết bị'}</p>
+            <p className="text-xs text-slate-600">{charger.lastSeenAt ? (live ? 'Đã kết nối · ' : 'Lần cuối · ') + describeUpdate(charger.lastSeenAt) : 'Chưa nhận tín hiệu thiết bị'}</p>
           </div>
         </div>
-        <Badge tone={chargerTone[charger.status]}>{chargerLabels[charger.status] || 'Chưa xác định'}</Badge>
+        <Badge tone={chargerTone[charger.status]}>{statusLabel || chargerLabels[charger.status] || 'Chưa xác định'}</Badge>
       </div>
       {live ? <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
         <Stat label="Điện áp đo" value={number(charger.voltage, 'V', 3)} />
@@ -71,6 +72,10 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, show
           Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đang đóng' : 'đã ngắt'}
           {charger.monitoringOnly ? ' · Chỉ giám sát' : ''}
         </div>
+        <BusyButton busy={keyBusy} busyLabel="Đang cấp khóa…" disabled={Boolean(pending) || charger.relayClosed === true || ['charging', 'reserved'].includes(charger.status)}
+          onClick={() => onDeviceKey(charger)} className="rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-900">
+          {charger.deviceManaged ? 'Đổi khóa ESP32' : 'Cấp cấu hình ESP32'}
+        </BusyButton>
         {charger.deviceManaged && !charger.monitoringOnly && <BusyButton busy={maintenanceBusy} busyLabel="Đang cập nhật…" disabled={Boolean(pending)}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           onClick={() => onMaintenance(charger.id, !isMaintenance)}>
@@ -172,9 +177,13 @@ function SessionRow({ session, charger, pending, onStop, onVoid, onCancel }) {
   </li>;
 }
 
-export default function LiveMonitor({ token, onUnauthorized }) {
-  const ask = useConfirm();
+export default function LiveMonitor(props) {
   const { id } = useParams();
+  return <StationDetail key={id} id={id} {...props} />;
+}
+
+function StationDetail({ id, token, onUnauthorized }) {
+  const ask = useConfirm();
   const stationId = encodeURIComponent(id);
   const [sessionFilter, setSessionFilter] = useState('all');
   const [chargerFilter, setChargerFilter] = useState('');
@@ -182,6 +191,7 @@ export default function LiveMonitor({ token, onUnauthorized }) {
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState('');
   const [revision, setRevision] = useState(0);
+  const [setup, setSetup] = useState(null);
   const [pending, setPending] = useState(null);
   const [message, setMessage] = useState('');
   const [actionError, setActionError] = useState('');
@@ -212,10 +222,11 @@ export default function LiveMonitor({ token, onUnauthorized }) {
     setMessage('');
     setActionError('');
     try {
-      await api(path, { method, body, token });
+      const { data } = await api(path, { method, body, token });
+      if (data?.deviceKey) setSetup(data);
       setRevision(value => value + 1);
       if (body?.code) { setCode(''); setAdding(false); }
-      setMessage(path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
+      setMessage(path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
       return true;
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
@@ -223,6 +234,24 @@ export default function LiveMonitor({ token, onUnauthorized }) {
       return false;
     } finally {
       setPending(null);
+    }
+  }
+
+  async function provision(charger) {
+    const enableStation = station?.deviceProtocol !== 'v2' && !charger?.monitoringOnly;
+    if (setup || enableStation || charger?.deviceManaged) {
+      const details = [
+        charger?.deviceManaged && 'Khóa hiện tại sẽ hết hiệu lực ngay. Hãy chuẩn bị nạp lại ESP32.',
+        enableStation && 'Thao tác này bật giao thức phiên sạc ESP32 v2 cho trạm. Chỉ tiếp tục khi các thiết bị của trạm đã sẵn sàng chuyển sang v2.',
+        setup && 'Cấu hình đang hiển thị sẽ được thay bằng khóa vừa cấp.',
+      ].filter(Boolean).join(' ');
+      if (!await ask({ title: charger?.deviceManaged ? 'Đổi khóa ESP32' : 'Cấp cấu hình ESP32',
+        confirmLabel: 'Xác nhận cấp khóa', danger: Boolean(charger?.deviceManaged), description: details })) return;
+    }
+    if (charger) {
+      await mutate('/admin/chargers/' + encodeURIComponent(charger.id) + '/device-key', 'POST', { enableStation });
+    } else {
+      await mutate('/admin/stations/' + stationId + '/chargers', 'POST', { code: code.trim(), provision: true, enableStation });
     }
   }
 
@@ -278,20 +307,23 @@ export default function LiveMonitor({ token, onUnauthorized }) {
           className="rounded-xl border border-slate-200 bg-white p-3"
           onSubmit={event => {
             event.preventDefault();
-            if (code.trim()) mutate('/admin/stations/' + stationId + '/chargers', 'POST', { code: code.trim() });
+            if (code.trim()) provision();
           }}>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-slate-700">Mã trụ
               <input className={control} value={code} onChange={event => setCode(event.target.value)} maxLength={40} required />
             </label>
             <BusyButton type="submit" busy={pending === '/admin/stations/' + stationId + '/chargers'} busyLabel="Đang lưu trụ…" className="min-h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50"
-              disabled={Boolean(pending) || !code.trim()}>Lưu trụ</BusyButton>
+              disabled={Boolean(pending) || !code.trim()}>Tạo trụ và cấp cấu hình</BusyButton>
           </div>
         </form>}
+        {setup && <DeviceSetup key={setup.id} device={setup} onClose={() => setSetup(null)} />}
         {!chargers.data && !chargers.error && <LoadingStatus>Đang tải trụ sạc…</LoadingStatus>}
         {chargers.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Chưa có trụ đăng ký.</p>}
         <div className="grid gap-3 xl:grid-cols-2">
           {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending}
+            onDeviceKey={provision} keyBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/device-key'}
+            statusLabel={charger.deviceManaged && !charger.lastSeenAt ? 'Chờ kết nối ESP32' : undefined}
             maintenanceBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance'} showSimulatedVoltage={station?.billingScale > 1}
             onMaintenance={(chargerId, maintenance) => mutate('/admin/chargers/' + encodeURIComponent(chargerId) + '/maintenance', 'PATCH', { maintenance })} />)}
         </div>

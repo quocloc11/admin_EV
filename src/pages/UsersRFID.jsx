@@ -6,12 +6,37 @@ import { useMonitor } from '../services/useMonitor';
 export default function UsersRFID({ token, onUnauthorized }) {
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(null);
+  const [email, setEmail] = useState('');
+  const [uid, setUid] = useState('');
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const result = useMonitor('/admin/rfid', token, onUnauthorized, revision);
+
+  async function link(event) {
+    event.preventDefault();
+    if (pending) return;
+    setPending('link');
+    setNotice('');
+    setError('');
+    try {
+      const { message } = await api('/admin/rfid', {
+        token, method: 'POST', body: { email: email.trim(), rfidUid: uid.trim() },
+      });
+      setUid('');
+      setNotice(message);
+      setRevision(value => value + 1);
+    } catch (error) {
+      if ([401, 403].includes(error.status)) onUnauthorized();
+      else setError(error.message);
+    } finally {
+      setPending(null);
+    }
+  }
 
   async function toggle(card) {
     if (pending) return;
     setPending(card.id);
+    setNotice('');
     setError('');
     try {
       await api('/admin/rfid/' + encodeURIComponent(card.id), { token, method: 'PATCH', body: { locked: !card.locked } });
@@ -26,6 +51,22 @@ export default function UsersRFID({ token, onUnauthorized }) {
 
   return <section className="mx-auto max-w-5xl space-y-4 p-4 sm:p-8">
     <h1 className="text-2xl font-bold">Thẻ RFID</h1>
+    <form onSubmit={link} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+      <h2 className="font-semibold">Liên kết thẻ mới</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-medium">UID từ Serial Monitor
+          <input className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-mono" placeholder="Ví dụ C39E0A38"
+            value={uid} onChange={event => setUid(event.target.value.toUpperCase())} readOnly={Boolean(pending)} maxLength={20} required />
+        </label>
+        <label className="text-sm font-medium">Email tài khoản trên app
+          <input className="mt-1 w-full rounded-lg border border-slate-300 p-2" type="email" autoComplete="off"
+            value={email} onChange={event => setEmail(event.target.value)} readOnly={Boolean(pending)} maxLength={254} required />
+        </label>
+      </div>
+      <BusyButton type="submit" busy={pending === 'link'} busyLabel="Đang liên kết…" disabled={Boolean(pending)}
+        className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white">Liên kết thẻ</BusyButton>
+    </form>
+    {notice && <p role="status" className="text-sm text-teal-800">{notice}</p>}
     {(error || result.error) && <p role="alert">{error || result.error}</p>}
     {!result.data && !result.error && <LoadingStatus>Đang tải thẻ RFID…</LoadingStatus>}
     {result.data?.length === 0 && <p>Chưa có thẻ RFID trong danh mục.</p>}
