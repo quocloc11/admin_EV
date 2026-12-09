@@ -1,3 +1,4 @@
+import { BusyButton, LoadingStatus } from '../components/Loading';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useState } from 'react';
 import { Activity, FlaskConical, Zap } from 'lucide-react';
@@ -54,7 +55,7 @@ export default function LoadBalancing({ token, onUnauthorized }) {
     {(data.error || stations.error) && <p role="alert">{data.error || stations.error}</p>}
     <p className="rounded-xl bg-white p-4"><strong>{powered.length ? total.toLocaleString('vi-VN', { maximumFractionDigits: 3 }) + ' W' : 'Chưa có số đo công suất'}</strong>
       {data.data ? ` · ${powered.length}/${chargers.length} trụ có số đo` : ''}</p>
-    {!data.data && !data.error && <p>Đang tải dữ liệu trụ…</p>}
+    {!data.data && !data.error && <LoadingStatus>Đang tải dữ liệu trụ…</LoadingStatus>}
     {data.data?.length === 0 && <p>Chưa có trụ sạc.</p>}
     {chargers.length > 0 && <div className="overflow-x-auto rounded-xl bg-white p-4">
       <table className="w-full whitespace-nowrap text-left">
@@ -86,9 +87,9 @@ export default function LoadBalancing({ token, onUnauthorized }) {
             </option>)}
           </select>
         </label>
-        <button type="button" disabled={pending || !ready || feedback?.sessionId === active?.id && Boolean(active)}
+        <BusyButton busy={pending} busyLabel="Đang gửi…" disabled={!ready || feedback?.sessionId === active?.id && Boolean(active)}
           className="min-h-10 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white disabled:opacity-45"
-          onClick={runTest}>{pending ? 'Đang gửi…' : 'Chạy kiểm thử'}</button>
+          onClick={runTest}>Chạy kiểm thử</BusyButton>
       </div>
       {charger && !ready && !feedback && <p className="text-sm text-slate-600">Trụ cần có phiên đang sạc, relay đóng và còn kết nối.</p>}
       {(sessions.error || alerts.error) && <p role="alert" className="text-sm text-rose-800">{sessions.error || alerts.error}</p>}

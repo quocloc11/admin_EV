@@ -1,3 +1,4 @@
+import { LoadingStatus } from '../components/Loading';
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useMonitor } from '../services/useMonitor';
@@ -122,7 +123,7 @@ export default function TransactionReport({ title, showRevenue = false, token, o
       <p className="text-sm text-slate-600">Kỳ báo cáo theo giờ Việt Nam. Doanh thu ghi nhận theo ngày thực thu. Khoảng tiền áp dụng cho số thực thu của từng phiên trong kỳ.</p>
       {filterError && <p role="alert" className="text-red-700">{filterError}</p>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
-      {!data && !error && <p role="status">Đang tải báo cáo…</p>}
+      {!data && !error && <LoadingStatus>Đang tải báo cáo…</LoadingStatus>}
 
       {data && <>
         <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

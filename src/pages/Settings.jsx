@@ -1,3 +1,4 @@
+import { BusyButton } from '../components/Loading';
 import { useState } from 'react';
 import { CreditCard, Database, Receipt, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -89,10 +90,10 @@ export default function Settings({ token, onUnauthorized }) {
               <input type="number" min="1" step="1" required value={price} disabled={saving}
                 onChange={event => setPrice(event.target.value)} className={`mt-1 ${input}`} />
             </label>
-            <button type="submit" disabled={saving || Number(price) === station.price_per_kwh}
+            <BusyButton type="submit" busy={saving} busyLabel="Đang lưu…" disabled={Number(price) === station.price_per_kwh}
               className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-              {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-            </button>
+              Lưu thay đổi
+            </BusyButton>
           </>}
         </form>
         {feedback && <p role={feedback.error ? 'alert' : 'status'} className={`text-sm ${feedback.error ? 'text-rose-800' : 'text-teal-800'}`}>{feedback.text}</p>}

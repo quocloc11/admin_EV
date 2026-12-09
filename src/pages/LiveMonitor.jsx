@@ -1,3 +1,4 @@
+import { BusyButton, LoadingStatus } from '../components/Loading';
 import { useConfirm } from '../components/ConfirmDialog';
 import { Activity, ArrowLeft, ChevronDown, CircleAlert, MapPin, PlugZap, Plus, ShieldCheck, Wrench } from 'lucide-react';
 import { useState } from 'react';
@@ -43,7 +44,7 @@ function Stat({ label, value }) {
   </div>;
 }
 
-function ChargingDevice({ charger, pending, onMaintenance, showSimulatedVoltage }) {
+function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, showSimulatedVoltage }) {
   const isMaintenance = charger.maintenance ?? charger.status === 'maintenance';
   const live = charger.source === 'device' && !charger.offline && charger.status !== 'offline';
   return (
@@ -70,17 +71,18 @@ function ChargingDevice({ charger, pending, onMaintenance, showSimulatedVoltage 
           Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đang đóng' : 'đã ngắt'}
           {charger.monitoringOnly ? ' · Chỉ giám sát' : ''}
         </div>
-        {charger.deviceManaged && !charger.monitoringOnly && <button type="button" disabled={pending}
+        {charger.deviceManaged && !charger.monitoringOnly && <BusyButton busy={maintenanceBusy} busyLabel="Đang cập nhật…" disabled={Boolean(pending)}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           onClick={() => onMaintenance(charger.id, !isMaintenance)}>
           <Wrench size={14} aria-hidden="true" /> {isMaintenance ? 'Tắt bảo trì' : 'Bật bảo trì'}
-        </button>}
+        </BusyButton>}
       </div>
     </article>
   );
 }
 
 function SessionRow({ session, charger, pending, onStop, onVoid, onCancel }) {
+  const sessionPath = '/admin/sessions/' + encodeURIComponent(session.id);
   const [voidOpen, setVoidOpen] = useState(false);
   const [reason, setReason] = useState('');
   const receipt = session.receipt;
@@ -146,10 +148,10 @@ function SessionRow({ session, charger, pending, onStop, onVoid, onCancel }) {
               rows={2} onChange={event => setReason(event.target.value)} required />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={pending || !reason.trim()} className="rounded-lg bg-amber-800 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">Xác nhận hủy khoản thu</button>
-            <button type="button" disabled={pending} className="rounded-lg border border-amber-300 px-3 py-1.5 text-sm" onClick={() => setVoidOpen(false)}>Quay lại</button>
+            <BusyButton type="submit" busy={pending === sessionPath + '/void-receivable'} busyLabel="Đang hủy khoản thu…" disabled={Boolean(pending) || !reason.trim()} className="rounded-lg bg-amber-800 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">Xác nhận hủy khoản thu</BusyButton>
+            <button type="button" disabled={Boolean(pending)} className="rounded-lg border border-amber-300 px-3 py-1.5 text-sm" onClick={() => setVoidOpen(false)}>Quay lại</button>
           </div>
-        </form> : <button type="button" disabled={pending} onClick={() => setVoidOpen(true)}
+        </form> : <button type="button" disabled={Boolean(pending)} onClick={() => setVoidOpen(true)}
           className="rounded-lg border border-amber-200 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-50">Hủy khoản phải thu</button>)}
         {receipt?.totalVnd === 0 && raw > 0 && <p className="text-xs text-slate-600">
           Tiền điện trước làm tròn {raw < 0.000001 ? '< 0,000001 ₫' : number(raw, '₫', 6)}.
@@ -159,13 +161,13 @@ function SessionRow({ session, charger, pending, onStop, onVoid, onCancel }) {
     {session.stopRequestedAt && open && <p className="px-2 pb-3 text-sm text-amber-800">Đang chờ thiết bị xác nhận dừng.</p>}
     {session.status === 'active' && session.stopRequestedAt && charger?.relayClosed === false && !charger.offline &&
       <div className="px-2 pb-3">
-        <button type="button" disabled={pending} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold"
-          onClick={() => onCancel(session.id)}>Hủy phiên chưa bắt đầu</button>
+        <BusyButton busy={pending === sessionPath + '/cancel-unstarted'} busyLabel="Đang hủy phiên…" disabled={Boolean(pending)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold"
+          onClick={() => onCancel(session.id)}>Hủy phiên chưa bắt đầu</BusyButton>
       </div>}
     {session.reason === 'unstarted_cancelled' && <p className="px-2 pb-3 text-xs text-slate-600">Phiên chờ đã được hủy.</p>}
     {session.source === 'device' && !session.stopRequestedAt && open && <div className="px-2 pb-3">
-      <button type="button" disabled={pending} className="rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
-        onClick={() => onStop(session.id)}>Dừng sạc khẩn cấp từ xa</button>
+      <BusyButton busy={pending === sessionPath + '/remote-stop'} busyLabel="Đang gửi lệnh dừng…" disabled={Boolean(pending)} className="rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
+        onClick={() => onStop(session.id)}>Dừng sạc khẩn cấp từ xa</BusyButton>
     </div>}
   </li>;
 }
@@ -180,7 +182,7 @@ export default function LiveMonitor({ token, onUnauthorized }) {
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState('');
   const [revision, setRevision] = useState(0);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(null);
   const [message, setMessage] = useState('');
   const [actionError, setActionError] = useState('');
   const alerts = useMonitor(`/admin/alerts?stationId=${stationId}`, token, onUnauthorized, revision);
@@ -205,7 +207,8 @@ export default function LiveMonitor({ token, onUnauthorized }) {
   const status = String(station?.status || '').toLowerCase();
 
   async function mutate(path, method, body) {
-    setPending(true);
+    if (pending) return false;
+    setPending(path);
     setMessage('');
     setActionError('');
     try {
@@ -219,7 +222,7 @@ export default function LiveMonitor({ token, onUnauthorized }) {
       else setActionError(error.message);
       return false;
     } finally {
-      setPending(false);
+      setPending(null);
     }
   }
 
@@ -281,14 +284,15 @@ export default function LiveMonitor({ token, onUnauthorized }) {
             <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-slate-700">Mã trụ
               <input className={control} value={code} onChange={event => setCode(event.target.value)} maxLength={40} required />
             </label>
-            <button type="submit" className="min-h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50"
-              disabled={pending || !code.trim()}>Lưu trụ</button>
+            <BusyButton type="submit" busy={pending === '/admin/stations/' + stationId + '/chargers'} busyLabel="Đang lưu trụ…" className="min-h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50"
+              disabled={Boolean(pending) || !code.trim()}>Lưu trụ</BusyButton>
           </div>
         </form>}
-        {!chargers.data && !chargers.error && <p role="status" className="text-sm text-slate-600">Đang tải trụ sạc…</p>}
+        {!chargers.data && !chargers.error && <LoadingStatus>Đang tải trụ sạc…</LoadingStatus>}
         {chargers.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Chưa có trụ đăng ký.</p>}
         <div className="grid gap-3 xl:grid-cols-2">
-          {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending} showSimulatedVoltage={station?.billingScale > 1}
+          {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending}
+            maintenanceBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance'} showSimulatedVoltage={station?.billingScale > 1}
             onMaintenance={(chargerId, maintenance) => mutate('/admin/chargers/' + encodeURIComponent(chargerId) + '/maintenance', 'PATCH', { maintenance })} />)}
         </div>
       </section>
@@ -325,7 +329,7 @@ export default function LiveMonitor({ token, onUnauthorized }) {
             }}
             onVoid={(sessionId, body) => mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/void-receivable', 'POST', body)} />)}
         </ul> : <p className="p-5 text-sm text-slate-600">{allSessions.length ? 'Không có phiên phù hợp với bộ lọc.' : 'Chưa có phiên sạc.'}</p>)
-          : !sessions.error && <p role="status" className="p-5 text-sm text-slate-600">Đang tải phiên sạc…</p>}
+          : !sessions.error && <LoadingStatus className="p-5">Đang tải phiên sạc…</LoadingStatus>}
         {pageCount > 1 && <nav aria-label="Phân trang phiên sạc" className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-sm sm:px-5">
           <p className="text-slate-600">Trang {currentPage}/{pageCount}</p>
           <div className="flex gap-2">

@@ -1,6 +1,8 @@
 import ConfirmProvider from './components/ConfirmDialog';
-// src/App.jsx
-import { useCallback, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { restoreAdminSession, retry, signedIn, signedOut } from './store/adminSession';
+import { LoadingStatus } from './components/Loading';
+import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 
 // --- IMPORT CÁC TRANG (PAGES) ---
@@ -43,18 +45,44 @@ const SidebarItem = ({ to, icon, label, onNavigate }) => {
 };
 
 function AdminPortal() {
-  const [token, setToken] = useState(null);
+  const dispatch = useDispatch();
+  const { token, status, error } = useSelector(state => state.adminSession);
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const handleLogout = useCallback(() => setToken(null), []);
+  const handleLogout = useCallback(() => dispatch(signedOut()), [dispatch]);
 
-  if (!token) {
-    return (
-        <Routes>
-          <Route path="login" element={<Login admin onLoginSuccess={setToken} />} />
-          <Route path="*" element={<Navigate to="/admin/login" replace />} />
-        </Routes>
-    );
+  useEffect(() => {
+    if (status !== 'restoring') return;
+    const controller = new AbortController();
+    dispatch(restoreAdminSession(token, controller.signal));
+    return () => controller.abort();
+  }, [dispatch, status, token]);
+
+  if (status === 'restoring' || status === 'restoreFailed') {
+    return <main className="grid min-h-dvh place-items-center bg-slate-50 p-4">
+      <div className="max-w-sm space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h1 className="text-lg font-bold">EV Admin</h1>
+        {status === 'restoring' ? <LoadingStatus>Đang kiểm tra phiên đăng nhập…</LoadingStatus> : <>
+          <p role="alert" className="text-sm text-slate-700">{error}</p>
+          <button type="button" className="rounded-lg bg-teal-700 px-4 py-2 text-white"
+            onClick={() => dispatch(retry())}>Thử lại</button>
+          <button type="button" className="ml-2 rounded-lg border px-4 py-2" onClick={handleLogout}>Đăng xuất</button>
+        </>}
+      </div>
+    </main>;
   }
+
+  if (status === 'signedOut') {
+    return <Routes>
+      <Route path="login" element={<Login admin onLoginSuccess={token => dispatch(signedIn(token))} />} />
+      <Route path="*" element={<Navigate to="/admin/login" replace
+        state={{ returnTo: location.pathname + location.search + location.hash }} />} />
+    </Routes>;
+  }
+
+  const returnTo = location.state?.returnTo;
+  const adminDestination = typeof returnTo === 'string' && /^\/admin(?:[/?#]|$)/.test(returnTo)
+    ? returnTo : '/admin';
 
   // Nếu ĐÃ đăng nhập, hiển thị giao diện Admin
   return (
@@ -116,6 +144,7 @@ function AdminPortal() {
             <Route path="transactions" element={<TransactionHistory token={token} onUnauthorized={handleLogout} />} />
             <Route path="billing" element={<Billing token={token} onUnauthorized={handleLogout} />} />
             <Route path="settings" element={<Settings token={token} onUnauthorized={handleLogout} />} />
+            <Route path="login" element={<Navigate to={adminDestination} replace />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </main>

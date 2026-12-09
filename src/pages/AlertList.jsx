@@ -1,3 +1,4 @@
+import { LoadingStatus } from '../components/Loading';
 import { describeUpdate } from '../services/useMonitor';
 
 export function overloadTestStatus(alert, now = Date.now()) {
@@ -11,7 +12,7 @@ const alertLabels = { overload_test: 'Mô phỏng quá tải từ xa', overcurre
 
 export function AlertList({ alerts }) {
   if (alerts.error) return <p role="alert">{alerts.error}</p>;
-  if (!alerts.data) return <p>Đang tải cảnh báo…</p>;
+  if (!alerts.data) return <LoadingStatus>Đang tải cảnh báo…</LoadingStatus>;
   if (!alerts.data.length) return <p>Chưa có cảnh báo thiết bị.</p>;
   return <ul className="divide-y">{alerts.data.map(alert => (
     <li key={alert.id} className="py-2">

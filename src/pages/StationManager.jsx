@@ -1,3 +1,4 @@
+import { BusyButton, LoadingStatus, Spinner } from '../components/Loading';
 import { useConfirm } from '../components/ConfirmDialog';
 // src/pages/StationManager.jsx
 import { useState } from 'react';
@@ -17,7 +18,7 @@ const StationManager = ({ token, onUnauthorized }) => {
   const [editingId, setEditingId] = useState(null);
   const [revision, setRevision] = useState(0);
   const [mutationError, setMutationError] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const { data, error } = useMonitor('/admin/stations', token, onUnauthorized, revision);
@@ -38,8 +39,9 @@ const StationManager = ({ token, onUnauthorized }) => {
     setLongitude(station?.longitude ?? '');
   }
 
-  async function save(path, options) {
-    setSaving(true);
+  async function save(path, options, stationId) {
+    if (saving) return false;
+    setSaving({ method: options.method, stationId });
     setMutationError('');
     try {
       await api(path, { ...options, token });
@@ -50,7 +52,7 @@ const StationManager = ({ token, onUnauthorized }) => {
       else setMutationError(error.message);
       return false;
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   }
 
@@ -64,7 +66,7 @@ const StationManager = ({ token, onUnauthorized }) => {
   async function handleDelete(id) {
     if (await ask({ title: 'Xóa trạm sạc', confirmLabel: 'Xóa trạm', danger: true,
       description: `Xóa ${stations.find(station => station.id === id)?.name || id} khỏi danh mục. Trạm có dữ liệu liên kết có thể bị từ chối xóa.` })) {
-      const deleted = await save(`/admin/stations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const deleted = await save(`/admin/stations/${encodeURIComponent(id)}`, { method: 'DELETE' }, id);
       if (deleted && editingId === id) selectStation(null);
     }
   }
@@ -106,9 +108,9 @@ const StationManager = ({ token, onUnauthorized }) => {
             <label className="block">Đơn giá (VND/kWh)
               <input type="number" min="1" step="1" className="w-full rounded border p-2" value={price} onChange={e => setPrice(e.target.value)} />
             </label>
-            <button type="submit"  disabled={saving} className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
+            <BusyButton type="submit" disabled={Boolean(saving)} busy={Boolean(saving && saving.method !== 'DELETE')} busyLabel="Đang lưu trạm…" className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
               {editingId ? 'Lưu thông tin' : 'Tạo trạm'}
-            </button>
+            </BusyButton>
             <button type="button" onClick={() => selectStation(null)} className="rounded-lg border border-slate-200 px-4 py-2">Hủy</button>
           </form>
         </div>}
@@ -179,17 +181,17 @@ const StationManager = ({ token, onUnauthorized }) => {
                       <Link to={`/admin/stations/${encodeURIComponent(station.id)}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">
                         Quản lý trụ
                       </Link>
-                      <button aria-label="Sửa trạm" disabled={saving} onClick={() => selectStation(station)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
+                      <button aria-label="Sửa trạm" disabled={Boolean(saving)} onClick={() => selectStation(station)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
                         <Edit size={18} />
                       </button>
-                      <button aria-label="Xóa trạm" disabled={saving} onClick={() => handleDelete(station.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
-                        <Trash2 size={18} />
+                      <button aria-label={saving?.stationId === station.id ? "Đang xóa trạm…" : "Xóa trạm"} aria-busy={saving?.stationId === station.id || undefined} disabled={Boolean(saving)} onClick={() => handleDelete(station.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
+                        {saving?.stationId === station.id ? <Spinner size={18} /> : <Trash2 size={18} />}
                       </button></div>
                     </td>
                   </tr>
                 )) : (
                   <tr>
-                    <td colSpan="6" className="p-8 text-center text-gray-500">{!data && !error ? 'Đang tải trạm…' : 'Không tìm thấy trạm phù hợp.'}</td>
+                    <td colSpan="6" className="p-8 text-center text-gray-500">{!data && !error ? <LoadingStatus className="justify-center">Đang tải trạm…</LoadingStatus> : 'Không tìm thấy trạm phù hợp.'}</td>
                   </tr>
                 )}
               </tbody>

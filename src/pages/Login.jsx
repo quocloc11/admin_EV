@@ -1,5 +1,6 @@
 // src/pages/Login.jsx
 import { Link } from 'react-router-dom';
+import { BusyButton } from '../components/Loading';
 import { useState } from 'react';
 import { api } from '../services/api';
 import { Lock, Mail, Zap } from 'lucide-react';
@@ -12,12 +13,13 @@ const Login = ({ onLoginSuccess, admin = false }) => {
 
   const handleLogin = async (event) => {
     event.preventDefault();
+    if (pending) return;
     setError('');
     setPending(true);
     try {
       const { token } = await api('/auth/login', { method: 'POST', body: { email, password } });
       const { data: user } = await api('/me', { token });
-      if (admin && user.role !== 'admin') throw new Error('Tài khoản không có quyền quản trị.');
+      if (admin && user?.role !== 'admin') throw new Error('Tài khoản không có quyền quản trị.');
       onLoginSuccess(token);
     } catch (error) {
       setError(error.message);
@@ -48,11 +50,11 @@ const Login = ({ onLoginSuccess, admin = false }) => {
 
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Email</label>
+              <label className="block text-sm font-semibold text-gray-700 mb-1" htmlFor="login-email">Email</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-3 text-gray-400" size={20} />
                 <input
-                  type="email"
+                  id="login-email" type="email" autoComplete="username" readOnly={pending}
                   className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition"
                   placeholder="ban@example.com"
                   value={email}
@@ -63,11 +65,11 @@ const Login = ({ onLoginSuccess, admin = false }) => {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Mật khẩu</label>
+              <label className="block text-sm font-semibold text-gray-700 mb-1" htmlFor="login-password">Mật khẩu</label>
               <div className="relative">
                 <Lock className="absolute left-3 top-3 text-gray-400" size={20} />
                 <input
-                  type="password"
+                  id="login-password" type="password" autoComplete="current-password" readOnly={pending}
                   className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition"
                   placeholder="••••••"
                   value={password}
@@ -77,13 +79,12 @@ const Login = ({ onLoginSuccess, admin = false }) => {
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={pending}
+            <BusyButton
+              type="submit" busy={pending} busyLabel="Đang đăng nhập…"
               className="w-full bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700 transition duration-200 mt-4"
             >
-              {pending ? 'Đang đăng nhập…' : 'Đăng Nhập'}
-            </button>
+              Đăng nhập
+            </BusyButton>
           </form>
           <Link className="mt-4 block text-blue-700" to="/">Về trang người dùng</Link>
         </div>

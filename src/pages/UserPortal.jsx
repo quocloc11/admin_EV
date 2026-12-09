@@ -1,3 +1,4 @@
+import { BusyButton, LoadingStatus } from '../components/Loading';
 import { useCallback, useState } from 'react';
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import Login from './Login';
@@ -9,7 +10,7 @@ const money = value => Number(value ?? 0).toLocaleString('vi-VN') + ' đ';
 
 function DataStatus({ result, empty }) {
   if (result.error) return <p role="alert">{result.error}</p>;
-  if (!result.data) return <p role="status">Đang tải…</p>;
+  if (!result.data) return <LoadingStatus>Đang tải…</LoadingStatus>;
   if (Array.isArray(result.data) && !result.data.length) return <p>{empty}</p>;
   return null;
 }
@@ -101,7 +102,7 @@ function Wallet({ token, onUnauthorized }) {
     {result.data && <p>Số dư {money(result.data.wallet_balance)}</p>}
     <form className="flex flex-wrap items-end gap-2" onSubmit={topup}>
       <label>Số tiền nạp (VND)<input type="number" min="10000" required step="1" className="ml-2 rounded border px-2 py-1" value={amount} onChange={event => setAmount(event.target.value)} /></label>
-      <button disabled={pending} className="rounded bg-blue-700 px-3 py-1 text-white">Tạo mã QR</button>
+      <BusyButton type="submit" busy={pending} busyLabel="Đang tạo mã QR…" className="rounded bg-blue-700 px-3 py-1 text-white">Tạo mã QR</BusyButton>
     </form>
     {error && <p role="alert">{error}</p>}
     {request && <div><img src={request.qrCodeUrl} alt="QR nạp ví" width="200" height="200" /><p>Nội dung {request.transferContent}</p></div>}
