@@ -86,8 +86,9 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
   );
 }
 
-function SessionRow({ session, charger, pending, onStop, onVoid, onCancel }) {
+function SessionRow({ session, charger, pending, onStop, onVoid, onCancel, onReconcile }) {
   const sessionPath = '/admin/sessions/' + encodeURIComponent(session.id);
+  const [closeReason, setCloseReason] = useState('');
   const [voidOpen, setVoidOpen] = useState(false);
   const [reason, setReason] = useState('');
   const receipt = session.receipt;
@@ -170,6 +171,19 @@ function SessionRow({ session, charger, pending, onStop, onVoid, onCancel }) {
           onClick={() => onCancel(session.id)}>Hủy phiên chưa bắt đầu</BusyButton>
       </div>}
     {session.reason === 'unstarted_cancelled' && <p className="px-2 pb-3 text-xs text-slate-600">Phiên chờ đã được hủy.</p>}
+    {session.status === 'charging' && session.stopRequestedAt && charger?.relayClosed === false && !charger.offline &&
+      <form className="mx-2 mb-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3"
+        onSubmit={event => { event.preventDefault(); if (closeReason.trim()) onReconcile(session.id, closeReason.trim()); }}>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-800">Lý do đóng phiên gián đoạn
+          <input className={control} value={closeReason} onChange={event => setCloseReason(event.target.value)}
+            maxLength={250} disabled={Boolean(pending)} required />
+        </label>
+        <BusyButton type="submit" busy={pending === sessionPath + '/close-interrupted'} busyLabel="Đang đóng phiên…"
+          disabled={Boolean(pending) || !closeReason.trim()}
+          className="rounded-lg bg-amber-800 px-3 py-2 text-sm font-semibold text-white">Đóng phiên gián đoạn, không thu phí</BusyButton>
+      </form>}
+    {session.reason === 'admin_interrupted_close' &&
+      <p className="px-2 pb-3 text-sm text-slate-600">Đã đối soát và đóng phiên gián đoạn. Giữ số đo, miễn thu phí.</p>}
     {session.source === 'device' && !session.stopRequestedAt && open && <div className="px-2 pb-3">
       <BusyButton busy={pending === sessionPath + '/remote-stop'} busyLabel="Đang gửi lệnh dừng…" disabled={Boolean(pending)} className="rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
         onClick={() => onStop(session.id)}>Dừng sạc khẩn cấp từ xa</BusyButton>
@@ -226,7 +240,7 @@ function StationDetail({ id, token, onUnauthorized }) {
       if (data?.deviceKey) setSetup(data);
       setRevision(value => value + 1);
       if (body?.code) { setCode(''); setAdding(false); }
-      setMessage(path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
+      setMessage(path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
       return true;
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
@@ -357,6 +371,12 @@ function StationDetail({ id, token, onUnauthorized }) {
               if (await ask({ title: 'Hủy phiên chưa bắt đầu', confirmLabel: 'Hủy phiên',
                 description: 'Chỉ xác nhận nếu đã kiểm tra relay đang ngắt và phiên này chưa từng cấp điện.' })) {
                 mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/cancel-unstarted', 'POST', { confirmed: true });
+              }
+            }}
+            onReconcile={async (sessionId, reason) => {
+              if (await ask({ title: 'Đóng phiên gián đoạn', confirmLabel: 'Xác nhận đóng phiên', danger: true,
+                description: 'Hãy xác nhận đầu ra đã ngắt tại trụ. Hệ thống giữ số đo và ghi lý do, sau đó giải phóng trụ và tài khoản. Phiên này sẽ được miễn thu phí.' })) {
+                await mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/close-interrupted', 'POST', { confirmed: true, reason });
               }
             }}
             onVoid={(sessionId, body) => mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/void-receivable', 'POST', body)} />)}
