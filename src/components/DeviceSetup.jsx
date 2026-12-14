@@ -41,11 +41,15 @@ export default function DeviceSetup({ device, onClose }) {
 
   return <section aria-labelledby="device-setup-title" className="space-y-3 rounded-2xl border border-teal-200 bg-teal-50 p-4">
     <h3 id="device-setup-title" className="font-bold text-teal-950">Cấu hình ESP32 · {device.code || device.id}</h3>
-    <p className="text-sm text-teal-900">Khóa gốc chỉ hiện ở lần cấp này. Lưu file riêng, điền Wi-Fi trong file rồi nạp đúng ESP32.</p>
+    <p className="text-sm text-teal-900">Với ESP32 mới đã nạp firmware chung, kết nối mạng EV-Setup và dán mã ghép dưới đây vào trang 192.168.4.1. Mã chỉ hiện ở lần cấp này và chứa khóa riêng của trụ.</p>
     <div className="grid gap-3 md:grid-cols-2">
       <label className="text-sm font-medium">ID trụ<input className={field} value={device.id} readOnly /></label>
       <label className="text-sm font-medium">Khóa thiết bị<input className={field + ' font-mono'} autoComplete="off" value={device.deviceKey} readOnly /></label>
     </div>
+    {!device.monitoringOnly && <label className="block text-sm font-medium">Mã ghép trụ
+      <input className={field + ' font-mono'} autoComplete="off" readOnly
+        value={device.id + ':' + device.deviceKey} onFocus={event => event.currentTarget.select()} />
+    </label>}
     <label className="block text-sm font-medium">Địa chỉ API mà ESP32 truy cập được
       <input className={field} type="url" value={apiAddress} onChange={event => setApiAddress(event.target.value)}
         placeholder="http://192.168.1.13:5000/api" />
