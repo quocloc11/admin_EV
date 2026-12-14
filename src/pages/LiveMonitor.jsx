@@ -45,7 +45,13 @@ function Stat({ label, value }) {
   </div>;
 }
 
-function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyBusy, onDeviceKey, statusLabel, showSimulatedVoltage }) {
+function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyBusy, onDeviceKey, statusLabel, showSimulatedVoltage, onWifiSetup }) {
+  const [wifiOpen, setWifiOpen] = useState(false);
+  const [wifiRequested, setWifiRequested] = useState(false);
+  const wifiPath = '/admin/chargers/' + encodeURIComponent(charger.id) + '/wifi-setup';
+  const wifiBusy = pending === wifiPath;
+  const wifiReady = charger.supportsWifiSetup && !charger.offline && charger.relayClosed === false &&
+    !['charging', 'reserved'].includes(charger.status);
   const isMaintenance = charger.maintenance ?? charger.status === 'maintenance';
   const live = charger.source === 'device' && !charger.offline && charger.status !== 'offline';
   return (
@@ -72,6 +78,11 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
           Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đang đóng' : 'đã ngắt'}
           {charger.monitoringOnly ? ' · Chỉ giám sát' : ''}
         </div>
+        {charger.deviceManaged && <button type="button" aria-expanded={wifiOpen}
+          onClick={() => setWifiOpen(value => !value)}
+          className="rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-900">
+          Kết nối Wi-Fi
+        </button>}
         <BusyButton busy={keyBusy} busyLabel="Đang cấp khóa…" disabled={Boolean(pending) || charger.relayClosed === true || ['charging', 'reserved'].includes(charger.status)}
           onClick={() => onDeviceKey(charger)} className="rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-900">
           {charger.deviceManaged ? 'Đổi khóa ESP32' : 'Cấp cấu hình ESP32'}
@@ -82,6 +93,26 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
           <Wrench size={14} aria-hidden="true" /> {isMaintenance ? 'Tắt bảo trì' : 'Bật bảo trì'}
         </BusyButton>}
       </div>
+      {wifiOpen && <section aria-label={'Cấu hình Wi-Fi cho ' + (charger.code || charger.id)}
+        className="space-y-3 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-slate-800">
+        {wifiReady ? <BusyButton busy={wifiBusy} busyLabel="Đang gửi lệnh…" disabled={Boolean(pending)}
+          onClick={async () => { setWifiRequested(await onWifiSetup(wifiPath)); }}
+          className="rounded-lg bg-teal-800 px-3 py-2 text-xs font-semibold text-white">Bật điểm phát ESP32</BusyButton>
+          : <p>{charger.offline
+            ? 'Trụ đang ngoại tuyến. Đợi TFT hiện EV-Setup hoặc mở chế độ cài đặt tại trụ.'
+            : !charger.supportsWifiSetup
+              ? 'Nạp firmware hỗ trợ cấu hình Wi-Fi và đợi trụ gửi dữ liệu trước khi bật từ Admin.'
+              : 'Dừng phiên sạc và đợi trụ báo relay đã ngắt để bật điểm phát từ Admin.'}</p>}
+        {wifiRequested && <p role="status">Đã gửi yêu cầu. Xem tên mạng và mật khẩu trên TFT của trụ.</p>}
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>Trên điện thoại, kết nối mạng <strong>EV-Setup</strong> theo tên và mật khẩu trên TFT.</li>
+          <li>Mở trang ESP32, nhập Wi-Fi 2.4 GHz muốn dùng và bấm <strong>Lưu và kết nối</strong>.</li>
+        </ol>
+        <a href="http://192.168.4.1/" target="_blank" rel="noreferrer"
+          className="inline-flex rounded-lg border border-teal-300 bg-white px-3 py-2 text-xs font-semibold text-teal-900">
+          Mở trang cấu hình ESP32
+        </a>
+      </section>}
     </article>
   );
 }
@@ -240,6 +271,7 @@ function StationDetail({ id, token, onUnauthorized }) {
       if (data?.deviceKey) setSetup(data);
       setRevision(value => value + 1);
       if (body?.code) { setCode(''); setAdding(false); }
+      if (path.endsWith('/wifi-setup')) return true;
       setMessage(path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
       return true;
     } catch (error) {
@@ -336,6 +368,7 @@ function StationDetail({ id, token, onUnauthorized }) {
         {chargers.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Chưa có trụ đăng ký.</p>}
         <div className="grid gap-3 xl:grid-cols-2">
           {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending}
+            onWifiSetup={path => mutate(path, 'POST')}
             onDeviceKey={provision} keyBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/device-key'}
             statusLabel={charger.deviceManaged && !charger.lastSeenAt ? 'Chờ kết nối ESP32' : undefined}
             maintenanceBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance'} showSimulatedVoltage={station?.billingScale > 1}
