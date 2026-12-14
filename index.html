@@ -1,13 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ev-admin-web</title>
+    <title>EV Admin</title>
   </head>
   <body>
     <div id="root"></div>
+    <template id="http-required">
+      <main style="max-width:34rem;margin:12vh auto;padding:1.5rem;font:1rem/1.6 system-ui;color:#172554">
+        <h1>Mở EV Admin qua máy chủ web</h1>
+        <p>Trang này đang được mở trực tiếp từ thư mục build.</p>
+        <p>Trong thư mục Admin, chạy <code>npm.cmd run preview:platform</code> rồi mở
+          <a href="http://localhost:4173/admin/">EV Admin</a> hoặc <a href="http://localhost:4173/app/">App</a>.</p>
+      </main>
+    </template>
     <script type="module" src="/src/main.jsx"></script>
+    <script>
+      if (window.location.protocol === 'file:') {
+        document.getElementById('root').replaceChildren(
+          document.getElementById('http-required').content.cloneNode(true)
+        );
+      }
+    </script>
   </body>
 </html>

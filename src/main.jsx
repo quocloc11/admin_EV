@@ -5,8 +5,10 @@ import { store } from './store/adminSession'
 import './index.css'
 import App from './App.jsx'
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <Provider store={store}><App /></Provider>
-  </StrictMode>,
-)
+if (window.location.protocol !== 'file:') {
+  createRoot(document.getElementById('root')).render(
+    <StrictMode>
+      <Provider store={store}><App /></Provider>
+    </StrictMode>,
+  )
+}
