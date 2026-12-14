@@ -7,6 +7,7 @@ import { useMonitor } from '../services/useMonitor';
 import { api } from '../services/api';
 
 const input = 'min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm';
+const demoScale = 2500000;
 const currency = new Intl.NumberFormat('vi-VN');
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 
@@ -31,7 +32,7 @@ export default function Settings({ token, onUnauthorized }) {
   const station = stationList.find(item => item.id === stationId);
   const current = settings.data;
   const nextScale = Number(scale);
-  const validScale = Number.isSafeInteger(nextScale) && nextScale >= 1 && nextScale <= 1000000;
+  const validScale = Number.isSafeInteger(nextScale) && nextScale >= 1 && nextScale <= demoScale;
   const changed = station && (Number(price) !== station.price_per_kwh || nextScale !== (station.billingScale ?? 1));
 
   async function savePricing(event) {
@@ -42,7 +43,7 @@ export default function Settings({ token, onUnauthorized }) {
       return;
     }
     if (!validScale) {
-      setFeedback({ error: true, text: 'Hệ số phải là số nguyên từ 1 đến 1.000.000.' });
+      setFeedback({ error: true, text: 'Hệ số phải là số nguyên từ 1 đến 2.500.000.' });
       return;
     }
     if (!changed) return;
@@ -100,10 +101,14 @@ export default function Settings({ token, onUnauthorized }) {
                 onChange={event => setPrice(event.target.value)} className={`mt-1 ${input}`} />
             </label>
             <label className="block text-sm font-medium">Hệ số quy đổi điện năng (demo LED)
-              <input type="number" min="1" max="1000000" step="1" required value={scale} disabled={saving}
+              <input type="number" min="1" max={demoScale} step="1" required value={scale} disabled={saving}
                 onChange={event => setScale(event.target.value)} className={`mt-1 ${input}`} aria-describedby="billing-scale-help" />
             </label>
-            <p id="billing-scale-help" className="text-sm text-slate-600">Đặt 1 để tính phí theo điện năng đo. Khi demo LED, có thể dùng hệ số 437.500. Tiền sạc = điện năng đo (kWh) × hệ số × đơn giá.</p>
+            <p id="billing-scale-help" className="text-sm text-slate-600">Đặt 1 để tính phí theo điện năng đo. Tiền sạc = điện năng đo (kWh) × hệ số × đơn giá.</p>
+            <button type="button" disabled={saving} onClick={() => setScale(demoScale)}
+              className="rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800 disabled:opacity-50">
+              Dùng hệ số demo ×{currency.format(demoScale)}
+            </button>
             {validScale && Number(price) > 0 && <p className="text-sm text-slate-600">
               Với 1 mWh đo được, mức phí minh họa là <strong>{currency.format(Math.round(nextScale * Number(price) / 1000000))} ₫</strong>.
             </p>}
