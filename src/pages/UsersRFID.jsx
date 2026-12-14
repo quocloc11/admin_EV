@@ -1,5 +1,5 @@
 import { BusyButton, LoadingStatus } from '../components/Loading';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../services/api';
 import { useMonitor } from '../services/useMonitor';
 
@@ -7,22 +7,64 @@ export default function UsersRFID({ token, onUnauthorized }) {
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(null);
   const [email, setEmail] = useState('');
-  const [uid, setUid] = useState('');
+  const [chargerId, setChargerId] = useState('');
+  const [capture, setCapture] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const result = useMonitor('/admin/rfid', token, onUnauthorized, revision, null);
 
+  const inventory = useMonitor('/chargers', token, onUnauthorized, revision, 10000);
+  const capturePath = capture ? '/admin/rfid/capture/' + encodeURIComponent(capture.id) : null;
+  const captureResult = useMonitor(capturePath, token, onUnauthorized, 0, 2000);
+  const uid = captureResult.data?.uid;
+
+  useEffect(() => {
+    if (!capture) return;
+    const timeout = setTimeout(() => setCapture(null), Math.max(0, Date.parse(capture.expiresAt) - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [capture]);
+
+  async function arm() {
+    if (pending) return;
+    setPending('arm');
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await api('/admin/rfid/capture/' + encodeURIComponent(chargerId), { token, method: 'POST' });
+      setCapture({ id: chargerId, expiresAt: data.expiresAt });
+    } catch (error) {
+      if ([401, 403].includes(error.status)) onUnauthorized();
+      else setError(error.message);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function cancel() {
+    if (pending || !capturePath) return;
+    setPending('cancel');
+    try {
+      await api(capturePath, { token, method: 'DELETE' });
+      setCapture(null);
+    } catch (error) {
+      if ([401, 403].includes(error.status)) onUnauthorized();
+      else setError(error.message);
+    } finally {
+      setPending(null);
+    }
+  }
+
   async function link(event) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !uid || !capture) return;
     setPending('link');
     setNotice('');
     setError('');
     try {
       const { message } = await api('/admin/rfid', {
-        token, method: 'POST', body: { email: email.trim(), rfidUid: uid.trim() },
+        token, method: 'POST', body: { email: email.trim(), captureChargerId: capture.id },
       });
-      setUid('');
+      setCapture(null);
       setNotice(message);
       setRevision(value => value + 1);
     } catch (error) {
@@ -54,20 +96,34 @@ export default function UsersRFID({ token, onUnauthorized }) {
     <form onSubmit={link} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
       <h2 className="font-semibold">Liên kết thẻ mới</h2>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-medium">UID từ Serial Monitor
-          <input className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-mono" placeholder="Ví dụ C39E0A38"
-            value={uid} onChange={event => setUid(event.target.value.toUpperCase())} readOnly={Boolean(pending)} maxLength={20} required />
+        <label className="text-sm font-medium">Trụ đọc thẻ
+          <select className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2"
+            value={chargerId} onChange={event => setChargerId(event.target.value)} disabled={Boolean(pending || capture)} required>
+            <option value="">Chọn trụ đang rảnh</option>
+            {inventory.data?.filter(charger => charger.deviceManaged && !charger.monitoringOnly &&
+              !charger.offline && charger.relayClosed === false && !['charging', 'reserved', 'faulted'].includes(charger.status))
+              .map(charger => <option key={charger.id} value={charger.id}>{charger.code || charger.id}</option>)}
+          </select>
         </label>
         <label className="text-sm font-medium">Email tài khoản trên app
           <input className="mt-1 w-full rounded-lg border border-slate-300 p-2" type="email" autoComplete="off"
             value={email} onChange={event => setEmail(event.target.value)} readOnly={Boolean(pending)} maxLength={254} required />
         </label>
       </div>
-      <BusyButton type="submit" busy={pending === 'link'} busyLabel="Đang liên kết…" disabled={Boolean(pending)}
-        className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white">Liên kết thẻ</BusyButton>
+      {!capture && <BusyButton busy={pending === 'arm'} busyLabel="Đang bật đầu đọc…" disabled={Boolean(pending) || !chargerId}
+        onClick={arm} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white">Bắt đầu đọc thẻ</BusyButton>}
+      {capture && <>
+        <p role="status" className="text-sm text-teal-900">{uid ? 'Đã đọc thẻ. Kiểm tra email khách hàng rồi xác nhận.' : 'Chạm thẻ vào đầu đọc của trụ đã chọn. Cửa sổ đọc dài 60 giây.'}</p>
+        <div className="flex flex-wrap gap-2">
+          <BusyButton type="submit" busy={pending === 'link'} busyLabel="Đang liên kết…" disabled={Boolean(pending) || !uid || !email.trim()}
+            className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white">Xác nhận liên kết</BusyButton>
+          <BusyButton busy={pending === 'cancel'} busyLabel="Đang hủy…" disabled={Boolean(pending)}
+            onClick={cancel} className="rounded-lg border px-4 py-2 text-sm">Hủy đọc thẻ</BusyButton>
+        </div>
+      </>}
     </form>
     {notice && <p role="status" className="text-sm text-teal-800">{notice}</p>}
-    {(error || result.error) && <p role="alert">{error || result.error}</p>}
+    {(error || captureResult.error || inventory.error || result.error) && <p role="alert">{error || captureResult.error || inventory.error || result.error}</p>}
     {!result.data && !result.error && <LoadingStatus>Đang tải thẻ RFID…</LoadingStatus>}
     {result.data?.length === 0 && <p>Chưa có thẻ RFID trong danh mục.</p>}
     <ul className="divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white">{result.data?.map(card => <li key={card.id} className="flex flex-wrap items-center gap-4 p-4">
