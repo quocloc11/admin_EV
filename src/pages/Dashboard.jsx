@@ -6,6 +6,13 @@ import { useMonitor } from '../services/useMonitor';
 
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 
+function energyUnit(totalKwh) {
+  if (totalKwh >= 1 || !totalKwh) return { unit: 'kWh', factor: 1 };
+  if (totalKwh >= 0.001) return { unit: 'Wh', factor: 1000 };
+  if (totalKwh >= 0.000000001) return { unit: 'mWh', factor: 1000000 };
+  return { unit: 'µWh', factor: 1000000000 };
+}
+
 export default function Dashboard({ token, onUnauthorized }) {
   const [days, setDays] = useState('7');
   const [stationId, setStationId] = useState('');
@@ -17,6 +24,8 @@ export default function Dashboard({ token, onUnauthorized }) {
   if (stationId) params.set('stationId', stationId);
   if (chargerId) params.set('chargerId', chargerId);
   const energy = useMonitor('/admin/energy-report?' + params, token, onUnauthorized, 0, 60000);
+  const { unit, factor } = energyUnit(energy.data?.totalKWh);
+  const dailyEnergy = energy.data?.series.map(day => ({ ...day, measured: day.kWh * factor }));
   const inventory = stations.data?.filter(station => String(station.name ?? '').trim() ||
     chargers.data?.some(charger => charger.stationId === station.id));
   const hiddenCount = (stations.data?.length || 0) - (inventory?.length || 0);
@@ -102,16 +111,16 @@ export default function Dashboard({ token, onUnauthorized }) {
         {energy.error && <p role="alert">{energy.error}</p>}
         {!energy.data && !energy.error && <p role="status">Đang tải điện năng…</p>}
         {energy.data && <>
-          <p><strong>{number.format(energy.data.totalKWh)} kWh</strong> · {energy.data.sessionCount} phiên có số đo</p>
+          <p><strong>{number.format(energy.data.totalKWh * factor)} {unit}</strong> · {energy.data.sessionCount} phiên có số đo</p>
           {energy.data.sessionCount === 0 ? <p>Chưa có phiên kết thúc có số đo trong khoảng đã chọn.</p> :
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={energy.data.series}>
+                <BarChart data={dailyEnergy}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="date" tickFormatter={value => value.slice(5).split('-').reverse().join('/')} minTickGap={15} />
-                  <YAxis width={55} />
-                  <Tooltip formatter={value => [number.format(value) + ' kWh', 'Điện năng']} />
-                  <Bar dataKey="kWh" fill="#1d4ed8" radius={[4, 4, 0, 0]} />
+                  <YAxis width={76} unit={' ' + unit} tickFormatter={value => number.format(value)} />
+                  <Tooltip formatter={value => [number.format(value) + ' ' + unit, 'Điện năng đo']} />
+                  <Bar dataKey="measured" fill="#1d4ed8" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>}

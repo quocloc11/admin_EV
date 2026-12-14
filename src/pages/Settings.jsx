@@ -22,6 +22,7 @@ export default function Settings({ token, onUnauthorized }) {
   const [revision, setRevision] = useState(0);
   const [stationId, setStationId] = useState('');
   const [price, setPrice] = useState('');
+  const [scale, setScale] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const settings = useMonitor('/admin/operating-settings', token, onUnauthorized, revision, null);
@@ -29,25 +30,31 @@ export default function Settings({ token, onUnauthorized }) {
   const stationList = (stations.data || []).filter(item => item.name);
   const station = stationList.find(item => item.id === stationId);
   const current = settings.data;
-  const scaledStation = stationList.find(item => item.id === current?.scaledBillingStationId);
+  const nextScale = Number(scale);
+  const validScale = Number.isSafeInteger(nextScale) && nextScale >= 1 && nextScale <= 1000000;
+  const changed = station && (Number(price) !== station.price_per_kwh || nextScale !== (station.billingScale ?? 1));
 
-  async function savePrice(event) {
+  async function savePricing(event) {
     event.preventDefault();
     const nextPrice = Number(price);
     if (!station || !Number.isSafeInteger(nextPrice) || nextPrice <= 0) {
       setFeedback({ error: true, text: 'Nhập đơn giá nguyên lớn hơn 0.' });
       return;
     }
-    if (nextPrice === station.price_per_kwh) return;
-    if (!await ask({ title: 'Cập nhật đơn giá', confirmLabel: 'Lưu đơn giá',
-      description: `Áp dụng ${currency.format(nextPrice)} ₫/kWh cho các phiên mới tại ${station.name}.` })) return;
+    if (!validScale) {
+      setFeedback({ error: true, text: 'Hệ số phải là số nguyên từ 1 đến 1.000.000.' });
+      return;
+    }
+    if (!changed) return;
+    if (!await ask({ title: 'Cập nhật biểu giá trạm', confirmLabel: 'Lưu thay đổi',
+      description: `Các phiên mới tại ${station.name} sẽ tính phí ở mức ${currency.format(nextPrice)} ₫/kWh với hệ số ×${currency.format(nextScale)}.` })) return;
 
     setSaving(true);
     setFeedback(null);
     try {
-      await api(`/admin/stations/${encodeURIComponent(station.id)}`, { token, method: 'PUT', body: { price_per_kwh: nextPrice } });
+      await api(`/admin/stations/${encodeURIComponent(station.id)}`, { token, method: 'PUT', body: { price_per_kwh: nextPrice, billingScale: nextScale } });
       setRevision(value => value + 1);
-      setFeedback({ text: 'Đã lưu đơn giá. Các phiên mới sẽ dùng mức giá này.' });
+      setFeedback({ text: 'Đã lưu đơn giá và hệ số cho các phiên mới.' });
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
       else setFeedback({ error: true, text: error.message });
@@ -70,12 +77,14 @@ export default function Settings({ token, onUnauthorized }) {
       <article className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="flex items-center gap-2 text-lg font-bold"><Receipt size={19} className="text-teal-700" aria-hidden="true" /> Biểu giá trạm</h2>
         {stations.error && <p role="alert" className="text-sm text-rose-800">{stations.error}</p>}
-        <form className="space-y-3" onSubmit={savePrice}>
+        <form className="space-y-3" onSubmit={savePricing}>
           <label className="block text-sm font-medium">Trạm sạc
             <select value={stationId} disabled={saving || !stations.data} className={`mt-1 ${input}`}
               onChange={event => {
                 setStationId(event.target.value);
-                setPrice(stationList.find(item => item.id === event.target.value)?.price_per_kwh ?? '');
+                const selected = stationList.find(item => item.id === event.target.value);
+                setPrice(selected?.price_per_kwh ?? '');
+                setScale(selected?.billingScale ?? 1);
                 setFeedback(null);
               }}>
               <option value="">Chọn trạm</option>
@@ -90,7 +99,15 @@ export default function Settings({ token, onUnauthorized }) {
               <input type="number" min="1" step="1" required value={price} disabled={saving}
                 onChange={event => setPrice(event.target.value)} className={`mt-1 ${input}`} />
             </label>
-            <BusyButton type="submit" busy={saving} busyLabel="Đang lưu…" disabled={Number(price) === station.price_per_kwh}
+            <label className="block text-sm font-medium">Hệ số quy đổi điện năng (demo LED)
+              <input type="number" min="1" max="1000000" step="1" required value={scale} disabled={saving}
+                onChange={event => setScale(event.target.value)} className={`mt-1 ${input}`} aria-describedby="billing-scale-help" />
+            </label>
+            <p id="billing-scale-help" className="text-sm text-slate-600">Đặt 1 để tính phí theo điện năng đo. Khi demo LED, có thể dùng hệ số 437.500. Tiền sạc = điện năng đo (kWh) × hệ số × đơn giá.</p>
+            {validScale && Number(price) > 0 && <p className="text-sm text-slate-600">
+              Với 1 mWh đo được, mức phí minh họa là <strong>{currency.format(Math.round(nextScale * Number(price) / 1000000))} ₫</strong>.
+            </p>}
+            <BusyButton type="submit" busy={saving} busyLabel="Đang lưu…" disabled={!changed}
               className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
               Lưu thay đổi
             </BusyButton>
@@ -113,7 +130,6 @@ export default function Settings({ token, onUnauthorized }) {
           <h2 className="flex items-center gap-2 text-lg font-bold"><Database size={19} className="text-teal-700" aria-hidden="true" /> Môi trường backend</h2>
           <dl className="mt-2 divide-y divide-slate-100">
             <Setting label="Kho dữ liệu" value={current ? current.firestoreMode === 'emulator' ? 'Firestore Emulator' : 'Cloud Firestore' : '—'} />
-            <Setting label="Trạm tính phí quy đổi" value={current ? scaledStation?.name || current.scaledBillingStationId || 'Chưa bật' : '—'} />
           </dl>
           <p className="text-xs text-slate-600">Thông số thanh toán và môi trường được đọc từ cấu hình backend.</p>
         </article>
