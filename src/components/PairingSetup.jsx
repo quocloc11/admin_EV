@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { DEVICE_API_URL } from '../services/deviceApiConfig';
 
 export default function PairingSetup({ device, onClose }) {
   const [qr, setQr] = useState('');
   const [expired, setExpired] = useState(false);
-  const pairingUrl = 'http://192.168.4.1/?mode=pair#pair=' + encodeURIComponent(device.pairingCode);
+  const code = device.pairingCode + '|' + DEVICE_API_URL;
+  const pairingUrl = 'http://192.168.4.1/?mode=pair#pair=' + encodeURIComponent(code);
 
   useEffect(() => {
     let active = true;
@@ -22,13 +24,13 @@ export default function PairingSetup({ device, onClose }) {
       {expired ? <p role="status">Mã đã hết hạn. Hãy cấp mã mới tại thẻ trụ.</p> : <>
         <p className="text-sm">Mã dùng một lần, hết hạn lúc {new Date(device.expiresAt).toLocaleTimeString('vi-VN')}.</p>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
-          <li>Kết nối điện thoại với mạng EV-Setup của đúng ESP32.</li>
+          <li>Kết nối điện thoại với mạng cài đặt hiện trên TFT của đúng ESP32.</li>
           <li>Quét QR để mở trang ghép, hoặc vào 192.168.4.1 và dán mã bên dưới.</li>
-          <li>Nhập Wi-Fi và địa chỉ backend rồi bấm Lưu và kết nối.</li>
+          <li>Chọn Wi-Fi, nhập mật khẩu rồi bấm Save.</li>
         </ol>
         {qr && <img src={qr} alt="QR mở trang ghép ESP32" width="200" height="200" />}
         <label className="block text-sm font-medium">Mã ghép trụ
-          <input readOnly value={device.pairingCode} onFocus={event => event.currentTarget.select()}
+          <input readOnly value={code} onFocus={event => event.currentTarget.select()}
             className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 font-mono" />
         </label>
       </>}
