@@ -25,14 +25,14 @@ export default function PairingSetup({ device, onClose }) {
         <p className="text-sm">Mã dùng một lần, hết hạn lúc {new Date(device.expiresAt).toLocaleTimeString('vi-VN')}.</p>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           <li>Kết nối điện thoại với mạng cài đặt hiện trên TFT của đúng ESP32.</li>
-          <li>Quét QR để mở trang ghép, hoặc vào 192.168.4.1 và dán mã bên dưới.</li>
+          <li>Dùng camera điện thoại quét QR. Trang ESP32 sẽ tự nhận mã ghép.</li>
           <li>Chọn Wi-Fi, nhập mật khẩu rồi bấm Save.</li>
         </ol>
         {qr && <img src={qr} alt="QR mở trang ghép ESP32" width="200" height="200" />}
-        <label className="block text-sm font-medium">Mã ghép trụ
-          <input readOnly value={code} onFocus={event => event.currentTarget.select()}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 font-mono" />
-        </label>
+        <a href={pairingUrl} target="_blank" rel="noreferrer"
+          className="inline-flex rounded-lg border border-teal-300 bg-white px-3 py-2 text-sm">
+          Mở liên kết ghép trên điện thoại
+        </a>
       </>}
       <button type="button" onClick={onClose} className="rounded-lg border border-teal-300 bg-white px-3 py-2 text-sm">Đóng cấu hình</button>
     </section>
