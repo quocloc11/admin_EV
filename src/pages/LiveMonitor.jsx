@@ -1,3 +1,4 @@
+import PairingSetup from '../components/PairingSetup';
 import DeviceSetup from '../components/DeviceSetup';
 import { BusyButton, LoadingStatus } from '../components/Loading';
 import { useConfirm } from '../components/useConfirm';
@@ -85,7 +86,7 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
         </button>}
         <BusyButton busy={keyBusy} busyLabel="Đang cấp khóa…" disabled={Boolean(pending) || charger.relayClosed === true || ['charging', 'reserved'].includes(charger.status)}
           onClick={() => onDeviceKey(charger)} className="rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-900">
-          {charger.deviceManaged ? 'Đổi khóa ESP32' : 'Cấp cấu hình ESP32'}
+          {charger.monitoringOnly ? 'Đổi khóa ESP32' : 'Ghép / Thay ESP32'}
         </BusyButton>
         {charger.deviceManaged && !charger.monitoringOnly && <BusyButton busy={maintenanceBusy} busyLabel="Đang cập nhật…" disabled={Boolean(pending)}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
@@ -268,10 +269,10 @@ function StationDetail({ id, token, onUnauthorized }) {
     setActionError('');
     try {
       const { data } = await api(path, { method, body, token });
-      if (data?.deviceKey) setSetup(data);
+      if (data?.deviceKey || data?.pairingCode) setSetup(data);
       setRevision(value => value + 1);
       if (body?.code) { setCode(''); setAdding(false); }
-      if (path.endsWith('/wifi-setup')) return true;
+      if (path.endsWith('/wifi-setup') || data?.pairingCode) return true;
       setMessage(path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
       return true;
     } catch (error) {
@@ -287,17 +288,19 @@ function StationDetail({ id, token, onUnauthorized }) {
     const enableStation = station?.deviceProtocol !== 'v2' && !charger?.monitoringOnly;
     if (setup || enableStation || charger?.deviceManaged) {
       const details = [
-        charger?.deviceManaged && 'Khóa hiện tại sẽ hết hiệu lực ngay. Hãy chuẩn bị nạp lại ESP32.',
+        charger?.deviceManaged && (charger.monitoringOnly
+          ? 'Khóa hiện tại hết hiệu lực ngay khi đổi khóa.'
+          : 'Xác nhận trụ đã ngừng cấp điện. Khi ESP32 mới ghép thành công, khóa của board cũ sẽ hết hiệu lực.'),
         enableStation && 'Thao tác này bật giao thức phiên sạc ESP32 v2 cho trạm. Chỉ tiếp tục khi các thiết bị của trạm đã sẵn sàng chuyển sang v2.',
-        setup && 'Cấu hình đang hiển thị sẽ được thay bằng khóa vừa cấp.',
+        setup && 'Cấu hình đang hiển thị sẽ được thay bằng cấu hình mới.',
       ].filter(Boolean).join(' ');
-      if (!await ask({ title: charger?.deviceManaged ? 'Đổi khóa ESP32' : 'Cấp cấu hình ESP32',
-        confirmLabel: 'Xác nhận cấp khóa', danger: Boolean(charger?.deviceManaged), description: details })) return;
+      if (!await ask({ title: charger?.monitoringOnly ? 'Đổi khóa ESP32' : 'Cấp mã ghép ESP32',
+        confirmLabel: 'Xác nhận', danger: Boolean(charger?.deviceManaged), description: details })) return;
     }
     if (charger) {
-      await mutate('/admin/chargers/' + encodeURIComponent(charger.id) + '/device-key', 'POST', { enableStation });
+      await mutate('/admin/chargers/' + encodeURIComponent(charger.id) + (charger.monitoringOnly ? '/device-key' : '/enrollment'), 'POST', { enableStation });
     } else {
-      await mutate('/admin/stations/' + stationId + '/chargers', 'POST', { code: code.trim(), provision: true, enableStation });
+      await mutate('/admin/stations/' + stationId + '/chargers', 'POST', { code: code.trim(), provision: 'pairing', enableStation });
     }
   }
 
@@ -363,13 +366,15 @@ function StationDetail({ id, token, onUnauthorized }) {
               disabled={Boolean(pending) || !code.trim()}>Tạo trụ và cấp cấu hình</BusyButton>
           </div>
         </form>}
-        {setup && <DeviceSetup key={setup.id} device={setup} onClose={() => setSetup(null)} />}
+        {setup && (setup.pairingCode
+          ? <PairingSetup key={setup.pairingCode} device={setup} onClose={() => setSetup(null)} />
+          : <DeviceSetup key={setup.id} device={setup} onClose={() => setSetup(null)} />)}
         {!chargers.data && !chargers.error && <LoadingStatus>Đang tải trụ sạc…</LoadingStatus>}
         {chargers.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Chưa có trụ đăng ký.</p>}
         <div className="grid gap-3 xl:grid-cols-2">
           {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending}
             onWifiSetup={path => mutate(path, 'POST')}
-            onDeviceKey={provision} keyBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/device-key'}
+            onDeviceKey={provision} keyBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + (charger.monitoringOnly ? '/device-key' : '/enrollment')}
             statusLabel={charger.deviceManaged && !charger.lastSeenAt ? 'Chờ kết nối ESP32' : undefined}
             maintenanceBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance'} showSimulatedVoltage={station?.billingScale > 1}
             onMaintenance={(chargerId, maintenance) => mutate('/admin/chargers/' + encodeURIComponent(chargerId) + '/maintenance', 'PATCH', { maintenance })} />)}
