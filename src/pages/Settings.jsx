@@ -125,8 +125,9 @@ export default function Settings({ token, onUnauthorized }) {
         <article className="rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="flex items-center gap-2 text-lg font-bold"><CreditCard size={19} className="text-teal-700" aria-hidden="true" /> Thanh toán</h2>
           <dl className="mt-2 divide-y divide-slate-100">
-            <Setting label="Phương thức của phiên mới" value={current ? current.paymentMode === 'qr' ? 'VietQR' : 'Ví' : '—'} />
+            <Setting label="Phương thức của phiên mới" value={current ? current.paymentMode === 'qr' ? 'Thanh toán trực tiếp' : 'Ví' : '—'} />
             <Setting label="Cấu hình VietQR" value={current ? current.vietQrConfigured ? 'Đã cấu hình' : 'Chưa cấu hình' : '—'} />
+            <Setting label="Cấu hình MoMo" value={current ? current.momoConfigured ? 'Đã cấu hình' : 'Chưa cấu hình' : '—'} />
             <Setting label="Nạp ví" value={current ? current.walletTopUpEnabled ? 'Đang bật' : 'Đang tắt' : '—'} />
           </dl>
           <Link to="/admin/transactions" className="text-sm font-semibold text-teal-800 hover:underline">Xem giao dịch</Link>
