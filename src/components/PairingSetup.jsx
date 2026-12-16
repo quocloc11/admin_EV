@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { DEVICE_API_URL } from '../services/deviceApiConfig';
+import { resolveDeviceApiUrl } from '../services/deviceApiConfig';
 
 export default function PairingSetup({ device, charger, onClose }) {
   const [qr, setQr] = useState('');
@@ -8,10 +8,11 @@ export default function PairingSetup({ device, charger, onClose }) {
   const confirmed = charger?.lastSeenAt && !charger.offline &&
     Date.parse(charger.lastSeenAt) >= Date.parse(device.expiresAt) - 10 * 60_000 &&
     charger.enrollmentState === 'redeemed';
-  const code = device.pairingCode + '|' + DEVICE_API_URL;
-  const pairingUrl = 'http://192.168.4.1/?mode=pair#pair=' + encodeURIComponent(code);
+  const apiUrl = resolveDeviceApiUrl(device.apiUrl);
+  const pairingUrl = apiUrl ? 'http://192.168.4.1/?mode=pair#pair=' + encodeURIComponent(device.pairingCode + '|' + apiUrl) : null;
 
   useEffect(() => {
+    if (!pairingUrl) return;
     let active = true;
     QRCode.toDataURL(pairingUrl, { width: 200, margin: 2 }).then(
       image => { if (active) setQr(image); },
@@ -25,6 +26,7 @@ export default function PairingSetup({ device, charger, onClose }) {
     <section className="space-y-3 rounded-xl border border-teal-200 bg-teal-50 p-4" aria-label="Ghép ESP32">
       <h3 className="font-semibold text-teal-950">Ghép ESP32 · {device.code}</h3>
       {confirmed ? <p role="status" className="font-medium text-teal-900">Đã nhận tín hiệu từ ESP32. Trụ đã kích hoạt.</p>
+        : !pairingUrl ? <p role="alert">Chưa có địa chỉ API phù hợp. Đặt EV_INSTALL_DEVICE_API_URL trên backend rồi cấp mã mới.</p>
         : expired ? <p role="status">Mã đã hết hạn. Hãy cấp mã mới tại thẻ trụ.</p> : <>
         <p className="text-sm">Mã dùng một lần, hết hạn lúc {new Date(device.expiresAt).toLocaleTimeString('vi-VN')}.</p>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
