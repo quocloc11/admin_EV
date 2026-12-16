@@ -1,3 +1,4 @@
+import ChargerInstallationRequests from '../components/ChargerInstallationRequests';
 import PairingSetup from '../components/PairingSetup';
 import DeviceSetup from '../components/DeviceSetup';
 import { BusyButton, LoadingStatus } from '../components/Loading';
@@ -319,13 +320,16 @@ function StationDetail({ id, token, onUnauthorized }) {
       {(error || actionError) && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{actionError || error}</p>}
       {message && <p role="status" className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{message}</p>}
 
+      <ChargerInstallationRequests stationId={id} station={station} token={token} onUnauthorized={onUnauthorized}
+        onDecision={() => setRevision(value => value + 1)} />
+
       <section aria-labelledby="charging-devices" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="charging-devices" className="text-xl font-bold text-slate-950">Trụ sạc</h2>
           {station && <button type="button" aria-expanded={adding} aria-controls="station-charger-form"
             onClick={() => setAdding(value => !value)}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white hover:bg-teal-800">
-            <Plus size={16} aria-hidden="true" /> Đăng ký trụ
+            <Plus size={16} aria-hidden="true" /> Thêm thủ công
           </button>}
         </div>
         {station && <form id="station-charger-form" hidden={!adding}

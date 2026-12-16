@@ -1,3 +1,4 @@
+import ChargerInstallationRequests from '../components/ChargerInstallationRequests';
 import { BusyButton, LoadingStatus, Spinner } from '../components/Loading';
 import { useConfirm } from '../components/useConfirm';
 // src/pages/StationManager.jsx
@@ -83,6 +84,8 @@ const StationManager = ({ token, onUnauthorized }) => {
 
       {(error || mutationError) && <p role="alert" className="mb-4 text-red-700">{mutationError || error}</p>}
       <div className="space-y-4">
+        <ChargerInstallationRequests stations={stations} token={token} onUnauthorized={onUnauthorized}
+          onDecision={() => setRevision(value => value + 1)} />
         {/* Cột trái: Form thêm trạm */}
         {formOpen && <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
           <h2 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2">{editingId ? 'Sửa thông tin trạm' : 'Thêm trạm mới'}</h2>
