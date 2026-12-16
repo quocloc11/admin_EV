@@ -118,11 +118,9 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
   );
 }
 
-function SessionRow({ session, charger, pending, onStop, onVoid, onCancel, onReconcile }) {
+function SessionRow({ session, charger, pending, onStop, onCancel, onReconcile }) {
   const sessionPath = '/admin/sessions/' + encodeURIComponent(session.id);
   const [closeReason, setCloseReason] = useState('');
-  const [voidOpen, setVoidOpen] = useState(false);
-  const [reason, setReason] = useState('');
   const receipt = session.receipt;
   const open = isOpen(session);
   const time = receipt?.endedAt || session.endedAt;
@@ -130,8 +128,7 @@ function SessionRow({ session, charger, pending, onStop, onVoid, onCancel, onRec
   const billingScale = receipt?.billingScale ?? session.billingScale;
   const billedKwh = receipt?.billedEnergyKwh ?? session.billedEnergyKwh;
   const voided = receipt?.paymentStatus === 'voided';
-  const canVoid = !open && ['pending', 'due'].includes(receipt?.paymentStatus) && receipt.dueVnd > 0;
-  const paymentLabel = voided ? 'Đã hủy khoản phải thu' : receipt?.dueVnd > 0 ? 'Chờ thanh toán'
+  const paymentLabel = voided ? 'Điều chỉnh lịch sử' : receipt?.dueVnd > 0 ? 'Chờ thanh toán'
     : receipt?.totalVnd === 0 ? 'Không phát sinh phí'
       : receipt?.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chưa xác nhận';
   const paymentTone = receipt?.dueVnd > 0 ? 'warning' : receipt?.paymentStatus === 'paid' && receipt.totalVnd > 0 ? 'ready' : 'neutral';
@@ -160,6 +157,7 @@ function SessionRow({ session, charger, pending, onStop, onVoid, onCancel, onRec
             value={number(Number.isFinite(session.powerW) ? session.powerW * billingScale / 1000 : null, 'kW', 3)} />}
           <Stat label="Thời gian" value={session.elapsedSec != null ? `${Math.floor(session.elapsedSec / 60)} phút ${session.elapsedSec % 60} giây` : '—'} />
           <Stat label={receipt ? 'Công suất trung bình' : 'Công suất tức thời'} value={number(receipt ? receipt.averagePowerW : session.powerW, 'W', 4)} />
+          {session.walletLimitVnd != null && <Stat label="Ngân sách phiên" value={number(session.walletLimitVnd, '₫', 0)} />}
           {receipt && <>
             <Stat label="Tổng phí" value={number(receipt.totalVnd, '₫', 0)} />
             <Stat label="Đã thu" value={number(receipt.collectedVnd, '₫', 0)} />
@@ -167,30 +165,6 @@ function SessionRow({ session, charger, pending, onStop, onVoid, onCancel, onRec
           </>}
         </dl>
         {billingScale > 1 && <p className="text-xs font-medium text-amber-900">Tính phí theo hệ số ×{billingScale.toLocaleString('vi-VN')}</p>}
-        {voided && <p className="break-words text-sm text-slate-700">
-          Đã hủy {number(receipt.voidedVnd, '₫', 0)}
-          {receipt.voidedAt ? ` · ${dateTime(receipt.voidedAt)}` : ''}
-          {session.voidReason ? ` · Lý do: ${session.voidReason}` : ''}
-        </p>}
-        {canVoid && (voidOpen ? <form className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3"
-          onSubmit={async event => {
-            event.preventDefault();
-            if (await onVoid(session.id, { reason: reason.trim(), expectedDueVnd: receipt.dueVnd })) {
-              setVoidOpen(false);
-              setReason('');
-            }
-          }}>
-          <p className="text-sm text-amber-950">Xác nhận hủy {number(receipt.dueVnd, '₫', 0)} còn phải thu. Khoản đã thu vẫn được giữ trong lịch sử.</p>
-          <label className="flex flex-col gap-1 text-sm font-medium">Lý do hủy
-            <textarea className="rounded-lg border border-amber-300 bg-white p-2" value={reason} maxLength={250}
-              rows={2} onChange={event => setReason(event.target.value)} required />
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <BusyButton type="submit" busy={pending === sessionPath + '/void-receivable'} busyLabel="Đang hủy khoản thu…" disabled={Boolean(pending) || !reason.trim()} className="rounded-lg bg-amber-800 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">Xác nhận hủy khoản thu</BusyButton>
-            <button type="button" disabled={Boolean(pending)} className="rounded-lg border border-amber-300 px-3 py-1.5 text-sm" onClick={() => setVoidOpen(false)}>Quay lại</button>
-          </div>
-        </form> : <button type="button" disabled={Boolean(pending)} onClick={() => setVoidOpen(true)}
-          className="rounded-lg border border-amber-200 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-50">Hủy khoản phải thu</button>)}
         {receipt?.totalVnd === 0 && raw > 0 && <p className="text-xs text-slate-600">
           Tiền điện trước làm tròn {raw < 0.000001 ? '< 0,000001 ₫' : number(raw, '₫', 6)}.
         </p>}
@@ -212,10 +186,10 @@ function SessionRow({ session, charger, pending, onStop, onVoid, onCancel, onRec
         </label>
         <BusyButton type="submit" busy={pending === sessionPath + '/close-interrupted'} busyLabel="Đang đóng phiên…"
           disabled={Boolean(pending) || !closeReason.trim()}
-          className="rounded-lg bg-amber-800 px-3 py-2 text-sm font-semibold text-white">Đóng phiên gián đoạn, không thu phí</BusyButton>
+          className="rounded-lg bg-amber-800 px-3 py-2 text-sm font-semibold text-white">Đối soát và đóng phiên gián đoạn</BusyButton>
       </form>}
     {session.reason === 'admin_interrupted_close' &&
-      <p className="px-2 pb-3 text-sm text-slate-600">Đã đối soát và đóng phiên gián đoạn. Giữ số đo, miễn thu phí.</p>}
+      <p className="px-2 pb-3 text-sm text-slate-600">Đã đối soát và đóng phiên gián đoạn.</p>}
     {session.source === 'device' && !session.stopRequestedAt && open && <div className="px-2 pb-3">
       <BusyButton busy={pending === sessionPath + '/remote-stop'} busyLabel="Đang gửi lệnh dừng…" disabled={Boolean(pending)} className="rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
         onClick={() => onStop(session.id)}>Dừng sạc khẩn cấp từ xa</BusyButton>
@@ -273,7 +247,7 @@ function StationDetail({ id, token, onUnauthorized }) {
       setRevision(value => value + 1);
       if (body?.code) { setCode(''); setAdding(false); }
       if (path.endsWith('/wifi-setup') || data?.pairingCode) return true;
-      setMessage(path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : path.endsWith('/void-receivable') ? 'Đã hủy khoản phải thu.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
+      setMessage(path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
       return true;
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
@@ -413,11 +387,10 @@ function StationDetail({ id, token, onUnauthorized }) {
             }}
             onReconcile={async (sessionId, reason) => {
               if (await ask({ title: 'Đóng phiên gián đoạn', confirmLabel: 'Xác nhận đóng phiên', danger: true,
-                description: 'Hãy xác nhận đầu ra đã ngắt tại trụ. Hệ thống giữ số đo và ghi lý do, sau đó giải phóng trụ và tài khoản. Phiên này sẽ được miễn thu phí.' })) {
+                description: 'Hãy xác nhận đầu ra đã ngắt tại trụ. Hệ thống lưu lý do và giải phóng trụ. Với phiên trả trước, phí được trừ ví theo số đo cuối đã nhận.' })) {
                 await mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/close-interrupted', 'POST', { confirmed: true, reason });
               }
-            }}
-            onVoid={(sessionId, body) => mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/void-receivable', 'POST', body)} />)}
+            }} />)}
         </ul> : <p className="p-5 text-sm text-slate-600">{allSessions.length ? 'Không có phiên phù hợp với bộ lọc.' : 'Chưa có phiên sạc.'}</p>)
           : !sessions.error && <LoadingStatus className="p-5">Đang tải phiên sạc…</LoadingStatus>}
         {pageCount > 1 && <nav aria-label="Phân trang phiên sạc" className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-sm sm:px-5">

@@ -12,8 +12,6 @@ const StationManager = ({ token, onUnauthorized }) => {
   const [stationName, setStationName] = useState('');
   const [location, setLocation] = useState('');
   const [price, setPrice] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [revision, setRevision] = useState(0);
@@ -35,8 +33,6 @@ const StationManager = ({ token, onUnauthorized }) => {
     setStationName(station?.name ?? '');
     setLocation(station?.location ?? '');
     setPrice(station?.price_per_kwh ?? '');
-    setLatitude(station?.latitude ?? '');
-    setLongitude(station?.longitude ?? '');
   }
 
   async function save(path, options, stationId) {
@@ -59,7 +55,7 @@ const StationManager = ({ token, onUnauthorized }) => {
   async function handleSave(event) {
     event.preventDefault();
     const path = editingId ? `/admin/stations/${encodeURIComponent(editingId)}` : '/admin/stations';
-    const body = { name: stationName, location, latitude: Number(latitude), longitude: Number(longitude), ...(price !== '' ? { price_per_kwh: Number(price) } : {}) };
+    const body = { name: stationName, location, ...(price !== '' ? { price_per_kwh: Number(price) } : {}) };
     if (await save(path, { method: editingId ? 'PUT' : 'POST', body })) selectStation(null);
   }
 
@@ -96,15 +92,10 @@ const StationManager = ({ token, onUnauthorized }) => {
               <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={stationName} onChange={(e) => setStationName(e.target.value)} required placeholder="VD: Trạm Sạc C1" />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Vị trí lắp đặt</label>
-              <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={location} onChange={(e) => setLocation(e.target.value)} required placeholder="Khu vực..." />
+              <label htmlFor="station-address" className="block text-sm font-semibold text-gray-700 mb-1">Địa chỉ lắp đặt</label>
+              <input id="station-address" type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={location} onChange={(e) => setLocation(e.target.value)} required placeholder="Số nhà, đường, phường, tỉnh/thành phố" maxLength={300} />
+              <p className="mt-1 text-xs text-slate-600">Vị trí được tra từ địa chỉ khi lưu. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">© OpenStreetMap</a></p>
             </div>
-            <label className="block">Vĩ độ
-              <input type="number" step="any" min="-90" max="90" className="w-full rounded border p-2" value={latitude} onChange={e => setLatitude(e.target.value)} required />
-            </label>
-            <label className="block">Kinh độ
-              <input type="number" step="any" min="-180" max="180" className="w-full rounded border p-2" value={longitude} onChange={e => setLongitude(e.target.value)} required />
-            </label>
             <label className="block">Đơn giá (VND/kWh)
               <input type="number" min="1" step="1" className="w-full rounded border p-2" value={price} onChange={e => setPrice(e.target.value)} />
             </label>
