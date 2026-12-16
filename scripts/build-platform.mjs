@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -8,8 +9,15 @@ const webRoot = fileURLToPath(new URL('../', import.meta.url));
 const appRoot = resolve(webRoot, process.env.EV_APP_DIR || '../Do_ap_App');
 const vite = join(webRoot, 'node_modules', 'vite', 'bin', 'vite.js');
 const expo = join(appRoot, 'node_modules', 'expo', 'bin', 'cli');
-if (!existsSync(expo)) {
-  console.error('Cài dependencies của Do_ap_App trước. Nếu tên thư mục khác, đặt EV_APP_DIR.');
+const appRequire = createRequire(join(appRoot, 'package.json'));
+try {
+  if (!existsSync(expo)) throw new Error('Thiếu Expo CLI.');
+  const reactNativeRoot = appRequire.resolve('react-native/package.json');
+  appRequire.resolve(join(resolve(reactNativeRoot, '..'), 'Libraries', 'Core', 'InitializeCore'));
+} catch (error) {
+  console.error(`Không thể build App tại ${appRoot}.`);
+  console.error(`Bộ phụ thuộc Expo/React Native chưa đầy đủ. ${error.message.split('\n')[0]}`);
+  console.error('Mở terminal trong thư mục App và chạy npm ci --legacy-peer-deps, rồi chạy lại build:platform.');
   process.exit(1);
 }
 
