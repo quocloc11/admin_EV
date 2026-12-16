@@ -37,7 +37,7 @@ function Station({ token, onUnauthorized }) {
     <DataStatus result={chargers} empty="Chưa đăng ký trụ sạc." />
     {chargers.data?.map(charger => <article className="rounded-xl bg-white p-4" key={charger.id}>
       <strong>Trụ {charger.code || charger.id}</strong>
-      <p>{charger.offline ? 'Mất kết nối thiết bị' : charger.status}</p>
+      <p>{charger.status === 'pending_setup' ? 'Chờ kích hoạt' : charger.offline ? 'Chưa thấy tín hiệu mới' : charger.status}</p>
       <p>Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đóng' : 'ngắt'}</p>
       {charger.source === 'device' && !charger.offline && <p>{charger.voltage ?? '—'} V · {charger.current ?? '—'} A · {charger.temperature ?? '—'} °C</p>}
       <p>{charger.source === 'device' ? 'Dữ liệu thiết bị' : 'Chưa có dữ liệu đo từ thiết bị'} · {describeUpdate(charger.lastSeenAt)}</p>

@@ -10,7 +10,7 @@ import { Link, useParams } from 'react-router-dom';
 import { describeUpdate, useMonitor } from '../services/useMonitor';
 
 const chargerLabels = { reserved: 'Đang giữ phiên', available: 'Sẵn sàng', charging: 'Đang sạc', maintenance: 'Bảo trì',
-  offline: 'Mất kết nối', faulted: 'Có lỗi', unknown: 'Chưa xác định' };
+  offline: 'Chưa thấy tín hiệu mới', pending_setup: 'Chờ kích hoạt', faulted: 'Có lỗi', unknown: 'Chưa xác định' };
 const sessionLabels = { active: 'Chờ trụ bắt đầu', charging: 'Đang sạc', completed: 'Hoàn tất',
   stopped: 'Đã dừng', faulted: 'Dừng do lỗi', interrupted: 'Gián đoạn' };
 const isOpen = session => ['active', 'charging'].includes(session.status);
@@ -27,7 +27,7 @@ const tones = {
   danger: 'bg-rose-50 text-rose-800 ring-rose-200/80',
   neutral: 'bg-slate-100 text-slate-700 ring-slate-200/80',
 };
-const chargerTone = { reserved: 'warning', available: 'ready', charging: 'live', maintenance: 'warning', offline: 'danger', faulted: 'danger' };
+const chargerTone = { reserved: 'warning', available: 'ready', charging: 'live', maintenance: 'warning', offline: 'warning', pending_setup: 'neutral', faulted: 'danger' };
 const stationLabel = { active: 'Đang hoạt động', maintenance: 'Bảo trì', overloaded: 'Quá tải', damaged: 'Có lỗi', offline: 'Ngoại tuyến' };
 const stationTone = { active: 'ready', maintenance: 'warning', overloaded: 'warning', damaged: 'danger', offline: 'danger' };
 const pageSize = 8;
@@ -46,7 +46,7 @@ function Stat({ label, value }) {
   </div>;
 }
 
-function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyBusy, onDeviceKey, statusLabel, showSimulatedVoltage, onWifiSetup }) {
+function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyBusy, onDeviceKey, showSimulatedVoltage, onWifiSetup }) {
   const [wifiOpen, setWifiOpen] = useState(false);
   const [wifiRequested, setWifiRequested] = useState(false);
   const wifiPath = '/admin/chargers/' + encodeURIComponent(charger.id) + '/wifi-setup';
@@ -54,6 +54,7 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
   const wifiReady = charger.supportsWifiSetup && !charger.offline && charger.relayClosed === false &&
     !['charging', 'reserved'].includes(charger.status);
   const isMaintenance = charger.maintenance ?? charger.status === 'maintenance';
+  const commissioning = charger.status === 'pending_setup';
   const live = charger.source === 'device' && !charger.offline && charger.status !== 'offline';
   return (
     <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -65,7 +66,7 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
             <p className="text-xs text-slate-600">{charger.lastSeenAt ? (live ? 'Đã kết nối · ' : 'Lần cuối · ') + describeUpdate(charger.lastSeenAt) : 'Chưa nhận tín hiệu thiết bị'}</p>
           </div>
         </div>
-        <Badge tone={chargerTone[charger.status]}>{statusLabel || chargerLabels[charger.status] || 'Chưa xác định'}</Badge>
+        <Badge tone={chargerTone[charger.status]}>{chargerLabels[charger.status] || 'Chưa xác định'}</Badge>
       </div>
       {live ? <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
         <Stat label="Điện áp đo" value={number(charger.voltage, 'V', 3)} />
@@ -73,20 +74,21 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
         <Stat label="Dòng điện" value={number(charger.current, 'A', 4)} />
         <Stat label="Công suất" value={number(charger.powerW, 'W', 3)} />
         <Stat label="Nhiệt độ" value={number(charger.temperature, '°C', 1)} />
-      </dl> : <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{charger.offline ? 'Trụ đang mất kết nối.' : 'Chưa có số đo từ thiết bị.'}</p>}
+      </dl> : <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{commissioning ? 'Ghép ESP32 và chờ trụ gửi tín hiệu đầu tiên.' : charger.offline
+        ? 'Dữ liệu đang cũ. Kiểm tra nguồn và Wi-Fi tại trụ để xác nhận trạng thái.' : 'Chưa có số đo từ thiết bị.'}</p>}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <div className="text-xs font-medium text-slate-600">
           Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đang đóng' : 'đã ngắt'}
           {charger.monitoringOnly ? ' · Chỉ giám sát' : ''}
         </div>
-        {charger.deviceManaged && <button type="button" aria-expanded={wifiOpen}
+        {charger.deviceManaged && !commissioning && <button type="button" aria-expanded={wifiOpen}
           onClick={() => setWifiOpen(value => !value)}
           className="rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-900">
           Kết nối Wi-Fi
         </button>}
         <BusyButton busy={keyBusy} busyLabel="Đang cấp khóa…" disabled={Boolean(pending) || charger.relayClosed === true || ['charging', 'reserved'].includes(charger.status)}
           onClick={() => onDeviceKey(charger)} className="rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-900">
-          {charger.monitoringOnly ? 'Đổi khóa ESP32' : 'Ghép / Thay ESP32'}
+          {charger.monitoringOnly ? 'Đổi khóa ESP32' : commissioning ? 'Tiếp tục kích hoạt' : 'Ghép / Thay ESP32'}
         </BusyButton>
         {charger.deviceManaged && !charger.monitoringOnly && <BusyButton busy={maintenanceBusy} busyLabel="Đang cập nhật…" disabled={Boolean(pending)}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
@@ -100,7 +102,7 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
           onClick={async () => { setWifiRequested(await onWifiSetup(wifiPath)); }}
           className="rounded-lg bg-teal-800 px-3 py-2 text-xs font-semibold text-white">Bật điểm phát ESP32</BusyButton>
           : <p>{charger.offline
-            ? 'Trụ đang ngoại tuyến. Đợi TFT hiện EV-Setup hoặc mở chế độ cài đặt tại trụ.'
+            ? 'Chưa có tín hiệu mới. Tại trụ, mở chế độ cài đặt Wi-Fi và kiểm tra TFT.'
             : !charger.supportsWifiSetup
               ? 'Nạp firmware hỗ trợ cấu hình Wi-Fi và đợi trụ gửi dữ liệu trước khi bật từ Admin.'
               : 'Dừng phiên sạc và đợi trụ báo relay đã ngắt để bật điểm phát từ Admin.'}</p>}
@@ -323,7 +325,7 @@ function StationDetail({ id, token, onUnauthorized }) {
           {station && <button type="button" aria-expanded={adding} aria-controls="station-charger-form"
             onClick={() => setAdding(value => !value)}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white hover:bg-teal-800">
-            <Plus size={16} aria-hidden="true" /> Thêm trụ
+            <Plus size={16} aria-hidden="true" /> Đăng ký trụ
           </button>}
         </div>
         {station && <form id="station-charger-form" hidden={!adding}
@@ -332,16 +334,17 @@ function StationDetail({ id, token, onUnauthorized }) {
             event.preventDefault();
             if (code.trim()) provision();
           }}>
+          <p className="mb-3 text-sm text-slate-600">Đăng nhập Admin trên điện thoại tại trạm. Tạo mã kích hoạt, rồi kết nối điện thoại với Wi-Fi của ESP32 để hoàn tất.</p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-slate-700">Mã trụ
-              <input className={control} value={code} onChange={event => setCode(event.target.value)} maxLength={40} required />
+              <input className={control} value={code} onChange={event => setCode(event.target.value)} placeholder="Mã trên tem trụ" maxLength={40} required />
             </label>
             <BusyButton type="submit" busy={pending === '/admin/stations/' + stationId + '/chargers'} busyLabel="Đang lưu trụ…" className="min-h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50"
-              disabled={Boolean(pending) || !code.trim()}>Tạo trụ và cấp cấu hình</BusyButton>
+              disabled={Boolean(pending) || !code.trim()}>Tạo mã kích hoạt</BusyButton>
           </div>
         </form>}
         {setup && (setup.pairingCode
-          ? <PairingSetup key={setup.pairingCode} device={setup} onClose={() => setSetup(null)} />
+          ? <PairingSetup key={setup.pairingCode} device={setup} charger={deviceById.get(setup.id)} onClose={() => setSetup(null)} />
           : <DeviceSetup key={setup.id} device={setup} onClose={() => setSetup(null)} />)}
         {!chargers.data && !chargers.error && <LoadingStatus>Đang tải trụ sạc…</LoadingStatus>}
         {chargers.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Chưa có trụ đăng ký.</p>}
@@ -349,7 +352,6 @@ function StationDetail({ id, token, onUnauthorized }) {
           {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending}
             onWifiSetup={path => mutate(path, 'POST')}
             onDeviceKey={provision} keyBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + (charger.monitoringOnly ? '/device-key' : '/enrollment')}
-            statusLabel={charger.deviceManaged && !charger.lastSeenAt ? 'Chờ kết nối ESP32' : undefined}
             maintenanceBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance'} showSimulatedVoltage={station?.billingScale > 1}
             onMaintenance={(chargerId, maintenance) => mutate('/admin/chargers/' + encodeURIComponent(chargerId) + '/maintenance', 'PATCH', { maintenance })} />)}
         </div>
