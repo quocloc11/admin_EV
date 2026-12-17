@@ -11,7 +11,7 @@ import { Link, useParams } from 'react-router-dom';
 import { describeUpdate, useMonitor } from '../services/useMonitor';
 
 const chargerLabels = { reserved: 'Đang giữ phiên', available: 'Sẵn sàng', charging: 'Đang sạc', maintenance: 'Bảo trì',
-  offline: 'Chưa thấy tín hiệu mới', pending_setup: 'Chờ kích hoạt', faulted: 'Có lỗi', unknown: 'Chưa xác định' };
+  offline: 'Mất tín hiệu', pending_setup: 'Chờ kích hoạt', faulted: 'Có lỗi', unknown: 'Chưa xác định' };
 const sessionLabels = { active: 'Chờ trụ bắt đầu', charging: 'Đang sạc', completed: 'Hoàn tất',
   stopped: 'Đã dừng', faulted: 'Dừng do lỗi', interrupted: 'Gián đoạn' };
 const isOpen = session => ['active', 'charging'].includes(session.status);
@@ -66,12 +66,14 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-800"><PlugZap size={20} aria-hidden="true" /></span>
           <div className="min-w-0">
             <h3 className="break-all font-bold text-slate-950">{charger.code || charger.id}</h3>
-            <p className="text-xs text-slate-600">{charger.lastSeenAt ? (live ? 'Đã kết nối · ' : 'Lần cuối · ') + describeUpdate(charger.lastSeenAt) : 'Chưa nhận tín hiệu thiết bị'}</p>
+            <p className="text-xs text-slate-600">{charger.lastSeenAt ? (live ? 'Đã kết nối · ' : 'Nhận tín hiệu lần cuối · ') + dateTime(charger.lastSeenAt) : ''}</p>
           </div>
         </div>
         <Badge tone={chargerTone[charger.status]}>{chargerLabels[charger.status] || 'Chưa xác định'}</Badge>
       </div>
-      {live ? <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
+      <details className="border-t border-slate-100 pt-3">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-700">Chi tiết trụ</summary>
+        {live ? <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
         <Stat label="Điện áp đo" value={number(charger.voltage, 'V', 3)} />
         {showSimulatedVoltage && <Stat label="Điện áp mô phỏng" value={number(charger.simulatedVoltage, 'V', 1)} />}
         <Stat label="Dòng điện" value={number(charger.current, 'A', 4)} />
@@ -79,11 +81,20 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
         <Stat label="Nhiệt độ" value={number(charger.temperature, '°C', 1)} />
       </dl> : <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{commissioning ? 'Ghép ESP32 và chờ trụ gửi tín hiệu đầu tiên.' : charger.offline
         ? 'Dữ liệu đang cũ. Kiểm tra nguồn và Wi-Fi tại trụ để xác nhận trạng thái.' : 'Chưa có số đo từ thiết bị.'}</p>}
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-        <div className="text-xs font-medium text-slate-600">
+
+        <div className="mt-2 text-xs font-medium text-slate-600">
           {charger.relayClosed == null ? 'Chưa rõ trạng thái cấp điện' : charger.relayClosed ? 'Đang cấp điện' : 'Đã ngắt điện'}
           {charger.monitoringOnly ? ' · Chỉ giám sát' : ''}
         </div>
+      </details>
+      <div className="mt-auto flex flex-wrap items-start gap-2">
+        {commissioning && <BusyButton busy={keyBusy} busyLabel="Đang tạo mã…" disabled={Boolean(pending)}
+          onClick={() => onDeviceKey(charger)} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white">
+          Kích hoạt trụ
+        </BusyButton>}
+        <details className="ml-auto">
+          <summary className="cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Thao tác</summary>
+          <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" disabled={Boolean(pending)} onClick={() => { setNewCode(charger.code || ''); setEditing(true); }}
           className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Sửa mã trụ</button>
         <button type="button" disabled={Boolean(pending) || charger.relayClosed === true || ['reserved', 'charging'].includes(charger.status)}
@@ -93,15 +104,17 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
           className="rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-900">
           Kết nối Wi-Fi
         </button>}
-        <BusyButton busy={keyBusy} busyLabel="Đang cấp khóa…" disabled={Boolean(pending) || charger.relayClosed === true || ['charging', 'reserved'].includes(charger.status)}
+        {!commissioning && <BusyButton busy={keyBusy} busyLabel="Đang cấp khóa…" disabled={Boolean(pending) || charger.relayClosed === true || ['charging', 'reserved'].includes(charger.status)}
           onClick={() => onDeviceKey(charger)} className="rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-900">
-          {charger.monitoringOnly ? 'Đổi khóa ESP32' : commissioning ? 'Tiếp tục kích hoạt' : 'Ghép / Thay ESP32'}
-        </BusyButton>
+          {charger.monitoringOnly ? 'Đổi khóa ESP32' : 'Thay thiết bị'}
+        </BusyButton>}
         {charger.deviceManaged && !charger.monitoringOnly && <BusyButton busy={maintenanceBusy} busyLabel="Đang cập nhật…" disabled={Boolean(pending)}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           onClick={() => onMaintenance(charger.id, !isMaintenance)}>
           <Wrench size={14} aria-hidden="true" /> {isMaintenance ? 'Tắt bảo trì' : 'Bật bảo trì'}
         </BusyButton>}
+          </div>
+        </details>
       </div>
       {editing && <form className="flex flex-wrap items-end gap-2" onSubmit={async event => {
         event.preventDefault();
@@ -353,7 +366,7 @@ function StationDetail({ id, token, onUnauthorized }) {
           {station && <button type="button" aria-expanded={adding} aria-controls="station-charger-form"
             onClick={() => setAdding(value => !value)}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white hover:bg-teal-800">
-            <Plus size={16} aria-hidden="true" /> Thêm thủ công
+            <Plus size={16} aria-hidden="true" /> Thêm trụ
           </button>}
         </div>
         {station && <form id="station-charger-form" hidden={!adding}
@@ -362,7 +375,6 @@ function StationDetail({ id, token, onUnauthorized }) {
             event.preventDefault();
             if (code.trim()) provision();
           }}>
-          <p className="mb-3 text-sm text-slate-600">Đăng nhập Admin trên điện thoại tại trạm. Tạo mã kích hoạt, rồi kết nối điện thoại với Wi-Fi của ESP32 để hoàn tất.</p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-slate-700">Mã trụ
               <input className={control} value={code} onChange={event => setCode(event.target.value)} placeholder="Mã trên tem trụ" maxLength={40} required />

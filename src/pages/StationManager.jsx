@@ -1,3 +1,5 @@
+import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
 import ChargerInstallationRequests from '../components/ChargerInstallationRequests';
 import { BusyButton, LoadingStatus, Spinner } from '../components/Loading';
 import { useConfirm } from '../components/useConfirm';
@@ -8,12 +10,18 @@ import { Search, Filter, Trash2, Edit } from 'lucide-react';
 import { api } from '../services/api';
 import { useMonitor } from '../services/useMonitor';
 
+function StationPin({ position, onPick }) {
+  useMapEvents({ click: event => onPick({ latitude: event.latlng.lat, longitude: event.latlng.lng }) });
+  return position ? <CircleMarker center={[position.latitude, position.longitude]} radius={8} /> : null;
+}
+
 const StationManager = ({ token, onUnauthorized }) => {
   const ask = useConfirm();
   const [stationName, setStationName] = useState('');
   const [location, setLocation] = useState('');
   const [addressResult, setAddressResult] = useState(null);
   const [chosenAddress, setChosenAddress] = useState(null);
+  const [mapCenter, setMapCenter] = useState(null);
   const [lookingUpAddress, setLookingUpAddress] = useState(false);
   const addressSearch = useRef(null);
   const [price, setPrice] = useState('');
@@ -37,6 +45,7 @@ const StationManager = ({ token, onUnauthorized }) => {
     addressSearch.current = null;
     setAddressResult(null);
     setChosenAddress(null);
+    setMapCenter(null);
     setLookingUpAddress(false);
   }
 
@@ -93,7 +102,7 @@ const StationManager = ({ token, onUnauthorized }) => {
   async function handleSave(event) {
     event.preventDefault();
     const path = editingId ? `/admin/stations/${encodeURIComponent(editingId)}` : '/admin/stations';
-    if (lookingUpAddress) return;
+    if (lookingUpAddress || (mapCenter && !chosenAddress)) return;
     const body = { name: stationName, location, ...(chosenAddress ? {
       latitude: chosenAddress.latitude, longitude: chosenAddress.longitude,
     } : {}), ...(price !== '' ? { price_per_kwh: Number(price) } : {}) };
@@ -150,7 +159,16 @@ const StationManager = ({ token, onUnauthorized }) => {
               {addressResult?.matches?.length > 0 && <ul aria-label="Địa chỉ gợi ý" className="mt-2 divide-y rounded-lg border border-slate-200">
                 {addressResult.matches.map((match, index) => <li key={index}>
                   <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-blue-50"
-                    onClick={() => { setLocation(match.label); setChosenAddress(match); setAddressResult(null); }}>{match.label}</button>
+                    onClick={() => {
+                      if (match.approximate) {
+                        setChosenAddress(null);
+                        setMapCenter([match.latitude, match.longitude]);
+                      } else {
+                        setLocation(match.label);
+                        setChosenAddress(match);
+                      }
+                      setAddressResult(null);
+                    }}>{match.approximate ? 'Khu vực gần đúng · ' : ''}{match.label}</button>
                 </li>)}
               </ul>}
               {chosenAddress && <p className="mt-2 text-sm text-teal-800">
@@ -158,12 +176,25 @@ const StationManager = ({ token, onUnauthorized }) => {
                 <a className="underline" target="_blank" rel="noreferrer"
                   href={`https://www.openstreetmap.org/?mlat=${chosenAddress.latitude}&mlon=${chosenAddress.longitude}#map=17/${chosenAddress.latitude}/${chosenAddress.longitude}`}>Kiểm tra trên bản đồ</a>
               </p>}
+              <button type="button" className="mt-2 text-sm font-semibold text-blue-700 underline"
+                onClick={() => setMapCenter(mapCenter ? null : chosenAddress
+                  ? [chosenAddress.latitude, chosenAddress.longitude] : [10.8231, 106.6297])}>
+                {mapCenter ? 'Đóng bản đồ' : 'Chọn vị trí trên bản đồ'}
+              </button>
+              {mapCenter && <div className="mt-2 space-y-2">
+                <p className="text-sm text-slate-600">Chạm vào đúng vị trí lắp đặt để lưu tọa độ.</p>
+                <MapContainer center={mapCenter} zoom={16} className="isolate h-56 rounded-lg">
+                  <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
+                  <StationPin position={chosenAddress} onPick={setChosenAddress} />
+                </MapContainer>
+              </div>}
               <p className="mt-1 text-xs text-slate-600">Tìm rồi chọn địa chỉ đúng trong danh sách. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">© OpenStreetMap</a></p>
             </div>
             <label className="block">Đơn giá (VND/kWh)
               <input type="number" min="1" step="1" className="w-full rounded border p-2" value={price} onChange={e => setPrice(e.target.value)} />
             </label>
-            <BusyButton type="submit" disabled={Boolean(saving) || lookingUpAddress || Boolean(addressResult?.matches?.length)} busy={Boolean(saving && saving.method !== 'DELETE')} busyLabel="Đang lưu trạm…" className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
+            <BusyButton type="submit" disabled={Boolean(saving) || lookingUpAddress || Boolean(mapCenter && !chosenAddress) || Boolean(addressResult?.matches?.length)} busy={Boolean(saving && saving.method !== 'DELETE')} busyLabel="Đang lưu trạm…" className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
               {editingId ? 'Lưu thông tin' : 'Tạo trạm'}
             </BusyButton>
             <button type="button" onClick={() => selectStation(null)} className="rounded-lg border border-slate-200 px-4 py-2">Hủy</button>
