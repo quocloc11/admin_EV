@@ -2,7 +2,7 @@ import ChargerInstallationRequests from '../components/ChargerInstallationReques
 import { BusyButton, LoadingStatus, Spinner } from '../components/Loading';
 import { useConfirm } from '../components/useConfirm';
 // src/pages/StationManager.jsx
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Filter, Trash2, Edit } from 'lucide-react';
 import { api } from '../services/api';
@@ -12,6 +12,10 @@ const StationManager = ({ token, onUnauthorized }) => {
   const ask = useConfirm();
   const [stationName, setStationName] = useState('');
   const [location, setLocation] = useState('');
+  const [addressResult, setAddressResult] = useState(null);
+  const [chosenAddress, setChosenAddress] = useState(null);
+  const [lookingUpAddress, setLookingUpAddress] = useState(false);
+  const addressSearch = useRef(null);
   const [price, setPrice] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -28,12 +32,45 @@ const StationManager = ({ token, onUnauthorized }) => {
     chargerCounts.set(charger.stationId, (chargerCounts.get(charger.stationId) || 0) + 1);
   }
 
+  function resetAddressSearch() {
+    addressSearch.current?.abort();
+    addressSearch.current = null;
+    setAddressResult(null);
+    setChosenAddress(null);
+    setLookingUpAddress(false);
+  }
+
   function selectStation(station) {
+    resetAddressSearch();
     setFormOpen(Boolean(station));
     setEditingId(station?.id ?? null);
     setStationName(station?.name ?? '');
     setLocation(station?.location ?? '');
     setPrice(station?.price_per_kwh ?? '');
+  }
+
+  async function findAddresses() {
+    if (location.trim().length < 3 || addressSearch.current) return;
+    const controller = new AbortController();
+    addressSearch.current = controller;
+    setLookingUpAddress(true);
+    setAddressResult(null);
+    setMutationError('');
+    try {
+      const { data } = await api('/admin/stations/address-search?' + new URLSearchParams({ q: location.trim() }), {
+        token, signal: controller.signal,
+      });
+      if (!controller.signal.aborted) setAddressResult({ matches: data });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if ([401, 403].includes(error.status)) onUnauthorized();
+      else setAddressResult({ error: error.message });
+    } finally {
+      if (addressSearch.current === controller) {
+        addressSearch.current = null;
+        setLookingUpAddress(false);
+      }
+    }
   }
 
   async function save(path, options, stationId) {
@@ -56,7 +93,10 @@ const StationManager = ({ token, onUnauthorized }) => {
   async function handleSave(event) {
     event.preventDefault();
     const path = editingId ? `/admin/stations/${encodeURIComponent(editingId)}` : '/admin/stations';
-    const body = { name: stationName, location, ...(price !== '' ? { price_per_kwh: Number(price) } : {}) };
+    if (lookingUpAddress) return;
+    const body = { name: stationName, location, ...(chosenAddress ? {
+      latitude: chosenAddress.latitude, longitude: chosenAddress.longitude,
+    } : {}), ...(price !== '' ? { price_per_kwh: Number(price) } : {}) };
     if (await save(path, { method: editingId ? 'PUT' : 'POST', body })) selectStation(null);
   }
 
@@ -96,13 +136,34 @@ const StationManager = ({ token, onUnauthorized }) => {
             </div>
             <div>
               <label htmlFor="station-address" className="block text-sm font-semibold text-gray-700 mb-1">Địa chỉ lắp đặt</label>
-              <input id="station-address" type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={location} onChange={(e) => setLocation(e.target.value)} required placeholder="Số nhà, đường, phường, tỉnh/thành phố" maxLength={300} />
-              <p className="mt-1 text-xs text-slate-600">Vị trí được tra từ địa chỉ khi lưu. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">© OpenStreetMap</a></p>
+              <div className="flex gap-2">
+                <input id="station-address" type="text" className="min-w-0 flex-1 rounded-lg border border-gray-300 p-2.5 focus:ring-2 focus:ring-blue-500 outline-none"
+                  value={location} onChange={event => { resetAddressSearch(); setLocation(event.target.value); }}
+                  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (!saving) void findAddresses(); } }}
+                  required placeholder="Tên đường, địa điểm hoặc số nhà" maxLength={300} />
+                <BusyButton type="button" busy={lookingUpAddress} busyLabel="Đang tìm…" disabled={Boolean(saving) || location.trim().length < 3}
+                  className="shrink-0 rounded-lg border border-slate-300 px-3 text-sm font-semibold disabled:opacity-50"
+                  onClick={findAddresses}>Tìm địa chỉ</BusyButton>
+              </div>
+              {addressResult?.error && <p role="alert" className="mt-2 text-sm text-red-700">{addressResult.error}</p>}
+              {addressResult?.matches?.length === 0 && <p role="status" className="mt-2 text-sm text-slate-700">Chưa có kết quả. Thử tên đường hoặc địa điểm kèm tỉnh/thành phố.</p>}
+              {addressResult?.matches?.length > 0 && <ul aria-label="Địa chỉ gợi ý" className="mt-2 divide-y rounded-lg border border-slate-200">
+                {addressResult.matches.map((match, index) => <li key={index}>
+                  <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-blue-50"
+                    onClick={() => { setLocation(match.label); setChosenAddress(match); setAddressResult(null); }}>{match.label}</button>
+                </li>)}
+              </ul>}
+              {chosenAddress && <p className="mt-2 text-sm text-teal-800">
+                Đã chọn vị trí.{' '}
+                <a className="underline" target="_blank" rel="noreferrer"
+                  href={`https://www.openstreetmap.org/?mlat=${chosenAddress.latitude}&mlon=${chosenAddress.longitude}#map=17/${chosenAddress.latitude}/${chosenAddress.longitude}`}>Kiểm tra trên bản đồ</a>
+              </p>}
+              <p className="mt-1 text-xs text-slate-600">Tìm rồi chọn địa chỉ đúng trong danh sách. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">© OpenStreetMap</a></p>
             </div>
             <label className="block">Đơn giá (VND/kWh)
               <input type="number" min="1" step="1" className="w-full rounded border p-2" value={price} onChange={e => setPrice(e.target.value)} />
             </label>
-            <BusyButton type="submit" disabled={Boolean(saving)} busy={Boolean(saving && saving.method !== 'DELETE')} busyLabel="Đang lưu trạm…" className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
+            <BusyButton type="submit" disabled={Boolean(saving) || lookingUpAddress || Boolean(addressResult?.matches?.length)} busy={Boolean(saving && saving.method !== 'DELETE')} busyLabel="Đang lưu trạm…" className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
               {editingId ? 'Lưu thông tin' : 'Tạo trạm'}
             </BusyButton>
             <button type="button" onClick={() => selectStation(null)} className="rounded-lg border border-slate-200 px-4 py-2">Hủy</button>
