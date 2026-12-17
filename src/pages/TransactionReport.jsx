@@ -32,12 +32,17 @@ function groupLabel(group, byCharger, stationNames, chargerCodes) {
   return `${station} · ${charger}`;
 }
 
+function recentRevenueStart() {
+  const vietnamNow = Date.now() + 7 * 3600000;
+  return new Date(vietnamNow - 29 * 86400000).toISOString().slice(0, 10);
+}
+
 export default function TransactionReport({ title, showRevenue = false, token, onUnauthorized }) {
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
-  const [fromDate, setFromDate] = useState('');
+  const [fromDate, setFromDate] = useState(() => showRevenue ? recentRevenueStart() : '');
   const [toDate, setToDate] = useState('');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => showRevenue ? 'fromDate=' + fromDate : '');
   const [revision, setRevision] = useState(0);
   const [filterError, setFilterError] = useState('');
   const [search, setSearch] = useState('');
@@ -48,6 +53,7 @@ export default function TransactionReport({ title, showRevenue = false, token, o
   const [byCharger, setByCharger] = useState(false);
   const params = new URLSearchParams(query);
   params.set('page', String(page));
+  if (showRevenue) params.set('revenue', '1');
   if (showRevenue || category) params.set('category', showRevenue ? 'chargingConfirmed' : category);
   if (appliedSearch) params.set('search', appliedSearch);
   const { data, error } = useMonitor('/admin/transaction-report?' + params, token, onUnauthorized, revision, null);
@@ -93,7 +99,8 @@ export default function TransactionReport({ title, showRevenue = false, token, o
   }
 
   function clearFilter() {
-    setFromDate('');
+    const start = showRevenue ? recentRevenueStart() : '';
+    setFromDate(start);
     setToDate('');
     setMinAmount('');
     setMaxAmount('');
@@ -103,7 +110,7 @@ export default function TransactionReport({ title, showRevenue = false, token, o
     setCategory('');
     setPage(1);
     setGroupPage(1);
-    setQuery('');
+    setQuery(start ? 'fromDate=' + start : '');
     setRevision(value => value + 1);
   }
 

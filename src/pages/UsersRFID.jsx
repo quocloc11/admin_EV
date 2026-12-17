@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { api } from '../services/api';
 import { useMonitor } from '../services/useMonitor';
 
-export default function UsersRFID({ token, onUnauthorized }) {
+export default function UsersRFID({ token, onUnauthorized, canManageStaff = false }) {
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(null);
   const [email, setEmail] = useState('');
+  const [staffEmail, setStaffEmail] = useState('');
   const [usbUid, setUsbUid] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -52,6 +53,27 @@ export default function UsersRFID({ token, onUnauthorized }) {
     }
   }
 
+  async function updateStaffAccess(event) {
+    event.preventDefault();
+    if (pending) return;
+    const enabled = event.nativeEvent.submitter?.value !== 'revoke';
+    setPending('staff');
+    setNotice('');
+    setError('');
+    try {
+      const { message } = await api('/admin/rfid-operators', {
+        token, method: 'PATCH', body: { email: staffEmail.trim(), enabled },
+      });
+      setStaffEmail('');
+      setNotice(message);
+    } catch (error) {
+      if ([401, 403].includes(error.status)) onUnauthorized();
+      else setError(error.message);
+    } finally {
+      setPending(null);
+    }
+  }
+
   return <section className="mx-auto max-w-5xl space-y-4 p-4 sm:p-8">
     <h1 className="text-2xl font-bold">Thẻ RFID</h1>
     <form onSubmit={link} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -75,6 +97,18 @@ export default function UsersRFID({ token, onUnauthorized }) {
         Xác nhận cấp thẻ
       </BusyButton>
     </form>
+    {canManageStaff && <form onSubmit={updateStaffAccess} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+      <h2 className="font-semibold">Quyền nhân viên quầy</h2>
+      <p className="text-sm text-slate-600">Dùng tài khoản riêng của nhân viên. Sau khi được cấp quyền, nhân viên đăng nhập tại trang quản trị để cấp, khóa và mở khóa thẻ.</p>
+      <label className="block text-sm font-medium">Email nhân viên
+        <input className="mt-1 w-full rounded-lg border border-slate-300 p-2" type="email" autoComplete="off"
+          value={staffEmail} onChange={event => setStaffEmail(event.target.value)} maxLength={254} required />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" value="grant" disabled={Boolean(pending)} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Cấp quyền</button>
+        <button type="submit" value="revoke" disabled={Boolean(pending)} className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-60">Thu hồi quyền</button>
+      </div>
+    </form>}
     {notice && <p role="status" className="text-sm text-teal-800">{notice}</p>}
     {(error || result.error) && <p role="alert">{error || result.error}</p>}
     {!result.data && !result.error && <LoadingStatus>Đang tải thẻ RFID…</LoadingStatus>}

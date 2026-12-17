@@ -46,7 +46,7 @@ const SidebarItem = ({ to, icon, label, onNavigate }) => {
 
 function AdminPortal() {
   const dispatch = useDispatch();
-  const { token, status, error } = useSelector(state => state.adminSession);
+  const { token, role, status, error } = useSelector(state => state.adminSession);
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const handleLogout = useCallback(() => dispatch(signedOut()), [dispatch]);
@@ -74,10 +74,23 @@ function AdminPortal() {
 
   if (status === 'signedOut') {
     return <Routes>
-      <Route path="login" element={<Login admin onLoginSuccess={token => dispatch(signedIn(token))} />} />
+      <Route path="login" element={<Login admin onLoginSuccess={(token, role) => dispatch(signedIn({ token, role }))} />} />
       <Route path="*" element={<Navigate to="/admin/login" replace
         state={{ returnTo: location.pathname + location.search + location.hash }} />} />
     </Routes>;
+  }
+
+  if (role === 'counter') {
+    return <div className="min-h-dvh bg-slate-50">
+      <header className="flex items-center justify-between bg-slate-900 px-4 py-3 text-white">
+        <h1 className="font-bold">Quầy cấp thẻ</h1>
+        <button type="button" className="rounded border border-slate-500 px-3 py-1" onClick={handleLogout}>Đăng xuất</button>
+      </header>
+      <Routes>
+        <Route path="users" element={<UsersRFID token={token} onUnauthorized={handleLogout} />} />
+        <Route path="*" element={<Navigate to="/admin/users" replace />} />
+      </Routes>
+    </div>;
   }
 
   const returnTo = location.state?.returnTo;
@@ -140,7 +153,7 @@ function AdminPortal() {
             <Route path="stations/:id" element={<LiveMonitor token={token} onUnauthorized={handleLogout} />} />
             <Route path="dlb" element={<LoadBalancing token={token} onUnauthorized={handleLogout} />} />
             <Route path="errors" element={<ErrorLogs token={token} onUnauthorized={handleLogout} />} />
-            <Route path="users" element={<UsersRFID token={token} onUnauthorized={handleLogout} />} />
+            <Route path="users" element={<UsersRFID token={token} onUnauthorized={handleLogout} canManageStaff />} />
             <Route path="transactions" element={<TransactionHistory token={token} onUnauthorized={handleLogout} />} />
             <Route path="billing" element={<Billing token={token} onUnauthorized={handleLogout} />} />
             <Route path="settings" element={<Settings token={token} onUnauthorized={handleLogout} />} />

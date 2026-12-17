@@ -19,8 +19,8 @@ const Login = ({ onLoginSuccess, admin = false }) => {
     try {
       const { token } = await api('/auth/login', { method: 'POST', body: { email, password } });
       const { data: user } = await api('/me', { token });
-      if (admin && user?.role !== 'admin') throw new Error('Tài khoản không có quyền quản trị.');
-      onLoginSuccess(token);
+      if (admin && !['admin', 'counter'].includes(user?.role)) throw new Error('Tài khoản chưa có quyền quản trị hoặc quyền nhân viên quầy.');
+      onLoginSuccess(token, user?.role);
     } catch (error) {
       setError(error.message);
     } finally {
