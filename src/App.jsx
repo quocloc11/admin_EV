@@ -27,7 +27,6 @@ import {
   AlertOctagon,
   ServerCrash,
   FileText,
-  Users,
   CreditCard,
   Settings as SettingsIcon,
   LogOut
@@ -124,7 +123,6 @@ function AdminPortal() {
 
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-3 mt-6">Vận Hành</p>
               <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/transactions" icon={<FileText size={18} />} label="Giao dịch" />
-              <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/users" icon={<Users size={18} />} label="Thẻ RFID" />
               <SidebarItem onNavigate={() => setMenuOpen(false)} to="/admin/billing" icon={<CreditCard size={18} />} label="Doanh thu" />
 
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-3 mt-6">Cài Đặt</p>
@@ -153,7 +151,6 @@ function AdminPortal() {
             <Route path="stations/:id" element={<LiveMonitor token={token} onUnauthorized={handleLogout} />} />
             <Route path="dlb" element={<LoadBalancing token={token} onUnauthorized={handleLogout} />} />
             <Route path="errors" element={<ErrorLogs token={token} onUnauthorized={handleLogout} />} />
-            <Route path="users" element={<UsersRFID token={token} onUnauthorized={handleLogout} canManageStaff />} />
             <Route path="transactions" element={<TransactionHistory token={token} onUnauthorized={handleLogout} />} />
             <Route path="billing" element={<Billing token={token} onUnauthorized={handleLogout} />} />
             <Route path="settings" element={<Settings token={token} onUnauthorized={handleLogout} />} />
