@@ -62,7 +62,7 @@ const StationManager = ({ token, onUnauthorized }) => {
 
   async function handleDelete(id) {
     if (await ask({ title: 'Xóa trạm sạc', confirmLabel: 'Xóa trạm', danger: true,
-      description: `Xóa ${stations.find(station => station.id === id)?.name || id} khỏi danh mục. Trạm có dữ liệu liên kết có thể bị từ chối xóa.` })) {
+      description: `Xóa ${stations.find(station => station.id === id)?.name || id} khỏi danh mục. Chỉ xóa được trạm chưa gắn thiết bị, chưa có trụ và chưa có lịch sử sạc.` })) {
       const deleted = await save(`/admin/stations/${encodeURIComponent(id)}`, { method: 'DELETE' }, id);
       if (deleted && editingId === id) selectStation(null);
     }
@@ -133,7 +133,7 @@ const StationManager = ({ token, onUnauthorized }) => {
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="All">Tất cả trạng thái</option>
-                <option value="Active">Đang hoạt động</option>
+                <option value="Active">Active</option>
                 <option value="Maintenance">Bảo trì</option>
                 <option value="Overloaded">Quá tải</option>
                 <option value="Damaged">Đang lỗi</option>
@@ -163,11 +163,11 @@ const StationManager = ({ token, onUnauthorized }) => {
                     <td className="p-4 whitespace-nowrap text-sm tabular-nums">{Number.isFinite(station.price_per_kwh)
                       ? station.price_per_kwh.toLocaleString('vi-VN') + ' ₫/kWh' : 'Chưa cấu hình'}</td>
                     <td className="p-4">
-                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${station.status === 'Active' ? 'bg-green-100 text-green-700' :
+                      <span className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${station.status === 'Active' ? 'bg-green-100 text-green-700' :
                           station.status === 'Overloaded' ? 'bg-orange-100 text-orange-700' :
                             'bg-red-100 text-red-700'
                         }`}>
-                        {({ Active: 'Đang hoạt động', Maintenance: 'Bảo trì', Overloaded: 'Quá tải', Damaged: 'Đang lỗi' })[station.status] || 'Chưa rõ'}
+                        {({ Active: 'Active', Maintenance: 'Bảo trì', Overloaded: 'Quá tải', Damaged: 'Đang lỗi' })[station.status] || 'Chưa rõ'}
                       </span>
                     </td>
                     <td className="p-4"><div className="flex items-center justify-center gap-2 whitespace-nowrap">
