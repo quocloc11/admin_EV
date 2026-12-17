@@ -81,7 +81,7 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
         ? 'Dữ liệu đang cũ. Kiểm tra nguồn và Wi-Fi tại trụ để xác nhận trạng thái.' : 'Chưa có số đo từ thiết bị.'}</p>}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <div className="text-xs font-medium text-slate-600">
-          Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đang đóng' : 'đã ngắt'}
+          {charger.relayClosed == null ? 'Chưa rõ trạng thái cấp điện' : charger.relayClosed ? 'Đang cấp điện' : 'Đã ngắt điện'}
           {charger.monitoringOnly ? ' · Chỉ giám sát' : ''}
         </div>
         <button type="button" disabled={Boolean(pending)} onClick={() => { setNewCode(charger.code || ''); setEditing(true); }}
@@ -123,7 +123,7 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
             ? 'Chưa có tín hiệu mới. Tại trụ, mở chế độ cài đặt Wi-Fi và kiểm tra TFT.'
             : !charger.supportsWifiSetup
               ? 'Nạp firmware hỗ trợ cấu hình Wi-Fi và đợi trụ gửi dữ liệu trước khi bật từ Admin.'
-              : 'Dừng phiên sạc và đợi trụ báo relay đã ngắt để bật điểm phát từ Admin.'}</p>}
+              : 'Dừng phiên sạc và đợi trụ báo đã ngắt điện để bật điểm phát từ Admin.'}</p>}
         {wifiRequested && <p role="status">Đã gửi yêu cầu. Xem tên mạng và mật khẩu trên TFT của trụ.</p>}
         <ol className="list-decimal space-y-1 pl-5">
           <li>Trên điện thoại, kết nối mạng <strong>EV-Setup</strong> theo tên và mật khẩu trên TFT.</li>
@@ -149,7 +149,7 @@ function SessionRow({ session, charger, pending, onStop, onCancel, onReconcile }
   const stale = open && (charger?.offline || !Number.isFinite(lastReadingAt) ||
     !Number.isFinite(lastTelemetryAt) || lastTelemetryAt - lastReadingAt > 30000);
   const relayStopped = session.status === 'charging' && charger?.relayClosed === false && !charger.offline;
-  const statusLabel = relayStopped ? 'Đã ngắt relay · Chờ chốt phiên'
+  const statusLabel = relayStopped ? 'Đã ngắt điện · Chờ chốt phiên'
     : stale ? 'Chưa xác nhận trạng thái trụ' : sessionLabels[session.status] || session.status;
   const raw = receipt?.energyChargeBeforeRoundingVnd;
   const billingScale = receipt?.billingScale ?? session.billingScale;
@@ -274,7 +274,7 @@ function StationDetail({ id, token, onUnauthorized }) {
       setRevision(value => value + 1);
       if (method === 'POST' && body?.code) { setCode(''); setAdding(false); }
       if (path.endsWith('/wifi-setup') || data?.pairingCode) return true;
-      setMessage(method === 'DELETE' ? 'Đã gỡ trụ khỏi vận hành.' : method === 'PATCH' && body?.code ? 'Đã cập nhật mã trụ.' : path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
+      setMessage(method === 'DELETE' ? 'Đã gỡ trụ khỏi vận hành.' : method === 'PATCH' && body?.code ? 'Đã cập nhật mã trụ.' : path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ trụ xác nhận đã ngắt điện.' : 'Đã cập nhật chế độ bảo trì.');
       return true;
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
@@ -307,7 +307,7 @@ function StationDetail({ id, token, onUnauthorized }) {
 
   async function stop(sessionId) {
     if (await ask({ title: 'Dừng sạc từ xa', confirmLabel: 'Gửi lệnh dừng', danger: true,
-      description: 'Thiết bị sẽ nhận yêu cầu dừng. Phiên chỉ kết thúc khi thiết bị xác nhận relay đã ngắt.' })) {
+      description: 'Thiết bị sẽ nhận yêu cầu dừng. Phiên chỉ kết thúc khi trụ xác nhận đã ngắt điện.' })) {
       mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/remote-stop', 'POST');
     }
   }
@@ -418,7 +418,7 @@ function StationDetail({ id, token, onUnauthorized }) {
           {visible.map(session => <SessionRow key={session.id} session={session} charger={deviceById.get(session.chargerId)} pending={pending} onStop={stop}
             onCancel={async sessionId => {
               if (await ask({ title: 'Hủy phiên chưa bắt đầu', confirmLabel: 'Hủy phiên',
-                description: 'Chỉ xác nhận nếu đã kiểm tra relay đang ngắt và phiên này chưa từng cấp điện.' })) {
+                description: 'Chỉ xác nhận nếu đã kiểm tra trụ đã ngắt điện và phiên này chưa từng cấp điện.' })) {
                 mutate('/admin/sessions/' + encodeURIComponent(sessionId) + '/cancel-unstarted', 'POST', { confirmed: true });
               }
             }}

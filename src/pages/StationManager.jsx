@@ -133,10 +133,10 @@ const StationManager = ({ token, onUnauthorized }) => {
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="All">Tất cả trạng thái</option>
-                <option value="Active">Đang hoạt động (Active)</option>
+                <option value="Active">Đang hoạt động</option>
                 <option value="Maintenance">Bảo trì</option>
-                <option value="Overloaded">Quá tải (Overloaded)</option>
-                <option value="Damaged">Đang lỗi (Damaged)</option>
+                <option value="Overloaded">Quá tải</option>
+                <option value="Damaged">Đang lỗi</option>
               </select>
             </div>
           </div>
@@ -167,9 +167,8 @@ const StationManager = ({ token, onUnauthorized }) => {
                           station.status === 'Overloaded' ? 'bg-orange-100 text-orange-700' :
                             'bg-red-100 text-red-700'
                         }`}>
-                        {station.status}
+                        {({ Active: 'Đang hoạt động', Maintenance: 'Bảo trì', Overloaded: 'Quá tải', Damaged: 'Đang lỗi' })[station.status] || 'Chưa rõ'}
                       </span>
-                      <p className="mt-1 text-xs text-gray-500">{station.deviceProtocol === 'v2' ? 'Phiên RFID qua backend' : 'Chưa bật phiên RFID'}</p>
                     </td>
                     <td className="p-4"><div className="flex items-center justify-center gap-2 whitespace-nowrap">
                       <Link to={`/admin/stations/${encodeURIComponent(station.id)}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">

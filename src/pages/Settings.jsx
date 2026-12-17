@@ -1,7 +1,6 @@
 import { BusyButton } from '../components/Loading';
 import { useState } from 'react';
-import { CreditCard, Database, Receipt, RefreshCw } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Receipt, RefreshCw } from 'lucide-react';
 import { useConfirm } from '../components/useConfirm';
 import { useMonitor } from '../services/useMonitor';
 import { api } from '../services/api';
@@ -11,13 +10,6 @@ const demoScale = 2500000;
 const currency = new Intl.NumberFormat('vi-VN');
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 
-function Setting({ label, value }) {
-  return <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-    <dt className="text-slate-600">{label}</dt>
-    <dd className="break-all font-semibold text-slate-950">{value}</dd>
-  </div>;
-}
-
 export default function Settings({ token, onUnauthorized }) {
   const ask = useConfirm();
   const [revision, setRevision] = useState(0);
@@ -26,11 +18,9 @@ export default function Settings({ token, onUnauthorized }) {
   const [scale, setScale] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
-  const settings = useMonitor('/admin/operating-settings', token, onUnauthorized, revision, null);
   const stations = useMonitor('/admin/stations', token, onUnauthorized, revision, null);
   const stationList = (stations.data || []).filter(item => item.name);
   const station = stationList.find(item => item.id === stationId);
-  const current = settings.data;
   const nextScale = Number(scale);
   const validScale = Number.isSafeInteger(nextScale) && nextScale >= 1 && nextScale <= demoScale;
   const changed = station && (Number(price) !== station.price_per_kwh || nextScale !== (station.billingScale ?? 1));
@@ -73,8 +63,6 @@ export default function Settings({ token, onUnauthorized }) {
       </button>
     </header>
 
-    {settings.error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{settings.error}</p>}
-    <div className="grid gap-4 lg:grid-cols-2">
       <article className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="flex items-center gap-2 text-lg font-bold"><Receipt size={19} className="text-teal-700" aria-hidden="true" /> Biểu giá trạm</h2>
         {stations.error && <p role="alert" className="text-sm text-rose-800">{stations.error}</p>}
@@ -121,25 +109,5 @@ export default function Settings({ token, onUnauthorized }) {
         {feedback && <p role={feedback.error ? 'alert' : 'status'} className={`text-sm ${feedback.error ? 'text-rose-800' : 'text-teal-800'}`}>{feedback.text}</p>}
       </article>
 
-      <div className="space-y-4">
-        <article className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="flex items-center gap-2 text-lg font-bold"><CreditCard size={19} className="text-teal-700" aria-hidden="true" /> Thanh toán</h2>
-          <dl className="mt-2 divide-y divide-slate-100">
-            <Setting label="Phương thức của phiên mới" value={current ? current.paymentMode === 'qr' ? 'Thanh toán trực tiếp' : 'Ví' : '—'} />
-            <Setting label="Cấu hình VietQR" value={current ? current.vietQrConfigured ? 'Đã cấu hình' : 'Chưa cấu hình' : '—'} />
-            <Setting label="Cấu hình MoMo" value={current ? current.momoConfigured ? 'Đã cấu hình' : 'Chưa cấu hình' : '—'} />
-            <Setting label="Nạp ví" value={current ? current.walletTopUpEnabled ? 'Đang bật' : 'Đang tắt' : '—'} />
-          </dl>
-          <Link to="/admin/transactions" className="text-sm font-semibold text-teal-800 hover:underline">Xem giao dịch</Link>
-        </article>
-        <article className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="flex items-center gap-2 text-lg font-bold"><Database size={19} className="text-teal-700" aria-hidden="true" /> Môi trường backend</h2>
-          <dl className="mt-2 divide-y divide-slate-100">
-            <Setting label="Kho dữ liệu" value={current ? current.firestoreMode === 'emulator' ? 'Firestore Emulator' : 'Cloud Firestore' : '—'} />
-          </dl>
-          <p className="text-xs text-slate-600">Thông số thanh toán và môi trường được đọc từ cấu hình backend.</p>
-        </article>
-      </div>
-    </div>
   </section>;
 }
