@@ -5,7 +5,7 @@ import { BusyButton } from './Loading';
 import { useConfirm } from './useConfirm';
 
 const labels = {
-  pending: 'Chờ duyệt', approved: 'Chờ người lắp kích hoạt', rejected: 'Đã từ chối', paired: 'ESP32 đã nhận cấu hình',
+  activated: 'Đã kích hoạt ESP32', pending: 'Chờ duyệt', approved: 'Chờ người lắp kích hoạt', rejected: 'Đã từ chối', paired: 'ESP32 đã nhận cấu hình',
 };
 
 export default function ChargerInstallationRequests({ stationId, station, stations = [], token, onUnauthorized, onDecision }) {
@@ -49,7 +49,7 @@ export default function ChargerInstallationRequests({ stationId, station, statio
     {requests.data?.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 py-2">
       <div>
         <p className="font-medium">{item.code}{!stationId ? ` · ${stations.find(entry => entry.id === item.stationId)?.name || item.stationId}` : ''}</p>
-        <p className="text-sm text-slate-600">{item.ownerEmail} · {labels[item.status]}</p>
+        <p className="text-sm text-slate-600">{item.ownerEmail} · {item.remoteActivation && item.status === 'approved' ? 'Chờ trụ nhận cấu hình' : labels[item.status]}</p>
       </div>
       {item.status === 'pending' && <div className="flex gap-2">
         <BusyButton disabled={Boolean(busy)} busy={busy === item.id} busyLabel="Đang xử lý…"
