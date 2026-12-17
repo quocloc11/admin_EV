@@ -127,6 +127,13 @@ function SessionRow({ session, charger, pending, onStop, onCancel, onReconcile }
   const receipt = session.receipt;
   const open = isOpen(session);
   const time = receipt?.endedAt || session.endedAt;
+  const lastReadingAt = Date.parse(session.updatedAt);
+  const lastTelemetryAt = Date.parse(charger?.lastSeenAt);
+  const stale = open && (charger?.offline || !Number.isFinite(lastReadingAt) ||
+    !Number.isFinite(lastTelemetryAt) || lastTelemetryAt - lastReadingAt > 30000);
+  const relayStopped = session.status === 'charging' && charger?.relayClosed === false && !charger.offline;
+  const statusLabel = relayStopped ? 'Đã ngắt relay · Chờ chốt phiên'
+    : stale ? 'Chưa xác nhận trạng thái trụ' : sessionLabels[session.status] || session.status;
   const raw = receipt?.energyChargeBeforeRoundingVnd;
   const billingScale = receipt?.billingScale ?? session.billingScale;
   const billedKwh = receipt?.billedEnergyKwh ?? session.billedEnergyKwh;
@@ -143,7 +150,7 @@ function SessionRow({ session, charger, pending, onStop, onCancel, onReconcile }
           <span className="block text-xs text-slate-600">{time ? `Kết thúc ${dateTime(time)}` : describeUpdate(session.updatedAt)}</span>
         </span>
         <span className="flex flex-wrap items-center gap-2">
-          <Badge tone={open ? 'live' : session.status === 'faulted' ? 'danger' : 'neutral'}>{sessionLabels[session.status] || session.status}</Badge>
+          <Badge tone={relayStopped || stale ? 'warning' : open ? 'live' : session.status === 'faulted' ? 'danger' : 'neutral'}>{statusLabel}</Badge>
           {receipt && <Badge tone={paymentTone}>{paymentLabel}</Badge>}
         </span>
         <span className="ml-auto text-right text-sm font-bold tabular-nums text-slate-950">
@@ -159,7 +166,7 @@ function SessionRow({ session, charger, pending, onStop, onCancel, onReconcile }
           {billingScale > 1 && open && <Stat label="Công suất quy đổi"
             value={number(Number.isFinite(session.powerW) ? session.powerW * billingScale / 1000 : null, 'kW', 3)} />}
           <Stat label="Thời gian" value={session.elapsedSec != null ? `${Math.floor(session.elapsedSec / 60)} phút ${session.elapsedSec % 60} giây` : '—'} />
-          <Stat label={receipt ? 'Công suất trung bình' : 'Công suất tức thời'} value={number(receipt ? receipt.averagePowerW : session.powerW, 'W', 4)} />
+          <Stat label={receipt ? 'Công suất trung bình' : stale || relayStopped ? 'Công suất lần cuối' : 'Công suất tức thời'} value={number(receipt ? receipt.averagePowerW : session.powerW, 'W', 4)} />
           {session.walletLimitVnd != null && <Stat label="Ngân sách phiên" value={number(session.walletLimitVnd, '₫', 0)} />}
           {receipt && <>
             <Stat label="Tổng phí" value={number(receipt.totalVnd, '₫', 0)} />
