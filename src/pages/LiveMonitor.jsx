@@ -47,7 +47,9 @@ function Stat({ label, value }) {
   </div>;
 }
 
-function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyBusy, onDeviceKey, showSimulatedVoltage, onWifiSetup }) {
+function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyBusy, onDeviceKey, showSimulatedVoltage, onWifiSetup, onRename, onRemove }) {
+  const [editing, setEditing] = useState(false);
+  const [newCode, setNewCode] = useState('');
   const [wifiOpen, setWifiOpen] = useState(false);
   const [wifiRequested, setWifiRequested] = useState(false);
   const wifiPath = '/admin/chargers/' + encodeURIComponent(charger.id) + '/wifi-setup';
@@ -82,6 +84,10 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
           Relay {charger.relayClosed == null ? 'chưa rõ' : charger.relayClosed ? 'đang đóng' : 'đã ngắt'}
           {charger.monitoringOnly ? ' · Chỉ giám sát' : ''}
         </div>
+        <button type="button" disabled={Boolean(pending)} onClick={() => { setNewCode(charger.code || ''); setEditing(true); }}
+          className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Sửa mã trụ</button>
+        <button type="button" disabled={Boolean(pending) || charger.relayClosed === true || ['reserved', 'charging'].includes(charger.status)}
+          onClick={() => onRemove(charger)} className="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-800 disabled:opacity-50">Gỡ trụ</button>
         {charger.deviceManaged && !commissioning && <button type="button" aria-expanded={wifiOpen}
           onClick={() => setWifiOpen(value => !value)}
           className="rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-900">
@@ -97,6 +103,17 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
           <Wrench size={14} aria-hidden="true" /> {isMaintenance ? 'Tắt bảo trì' : 'Bật bảo trì'}
         </BusyButton>}
       </div>
+      {editing && <form className="flex flex-wrap items-end gap-2" onSubmit={async event => {
+        event.preventDefault();
+        if (await onRename(charger, newCode.trim())) setEditing(false);
+      }}>
+        <label className="grid gap-1 text-sm font-medium">Mã mới
+          <input className={control} value={newCode} onChange={event => setNewCode(event.target.value)} maxLength={40} required />
+        </label>
+        <BusyButton type="submit" disabled={Boolean(pending) || !newCode.trim() || newCode.trim() === charger.code}
+          className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Lưu</BusyButton>
+        <button type="button" onClick={() => setEditing(false)} className="rounded border px-3 py-2 text-sm">Hủy</button>
+      </form>}
       {wifiOpen && <section aria-label={'Cấu hình Wi-Fi cho ' + (charger.code || charger.id)}
         className="space-y-3 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-slate-800">
         {wifiReady ? <BusyButton busy={wifiBusy} busyLabel="Đang gửi lệnh…" disabled={Boolean(pending)}
@@ -255,9 +272,9 @@ function StationDetail({ id, token, onUnauthorized }) {
       const { data } = await api(path, { method, body, token });
       if (data?.deviceKey || data?.pairingCode) setSetup(data);
       setRevision(value => value + 1);
-      if (body?.code) { setCode(''); setAdding(false); }
+      if (method === 'POST' && body?.code) { setCode(''); setAdding(false); }
       if (path.endsWith('/wifi-setup') || data?.pairingCode) return true;
-      setMessage(path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
+      setMessage(method === 'DELETE' ? 'Đã gỡ trụ khỏi vận hành.' : method === 'PATCH' && body?.code ? 'Đã cập nhật mã trụ.' : path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ thiết bị xác nhận relay đã ngắt.' : 'Đã cập nhật chế độ bảo trì.');
       return true;
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized();
@@ -361,6 +378,13 @@ function StationDetail({ id, token, onUnauthorized }) {
         {chargers.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Chưa có trụ đăng ký.</p>}
         <div className="grid gap-3 xl:grid-cols-2">
           {devices.map(charger => <ChargingDevice key={charger.id} charger={charger} pending={pending}
+            onRename={(item, code) => mutate('/admin/chargers/' + encodeURIComponent(item.id), 'PATCH', { code })}
+            onRemove={async item => {
+              if (await ask({ title: 'Gỡ trụ khỏi vận hành', confirmLabel: 'Gỡ trụ', danger: true,
+                description: `Gỡ ${item.code || item.id} và thu hồi khóa ghép. Lịch sử phiên sạc được lưu để đối soát.` })) {
+                if (await mutate('/admin/chargers/' + encodeURIComponent(item.id), 'DELETE') && setup?.id === item.id) setSetup(null);
+              }
+            }}
             onWifiSetup={path => mutate(path, 'POST')}
             onDeviceKey={provision} keyBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + (charger.monitoringOnly ? '/device-key' : '/enrollment')}
             maintenanceBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance'} showSimulatedVoltage={station?.billingScale > 1}
