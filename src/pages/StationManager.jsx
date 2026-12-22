@@ -6,7 +6,7 @@ import { useConfirm } from '../components/useConfirm';
 // src/pages/StationManager.jsx
 import { Fragment, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Filter, Trash2, Edit } from 'lucide-react';
+import { ChevronDown, Search, Filter, Trash2, Edit } from 'lucide-react';
 import { api } from '../services/api';
 import { useMonitor } from '../services/useMonitor';
 
@@ -309,10 +309,19 @@ const StationManager = ({ token, onUnauthorized }) => {
                       </span>
                     </td>
                     <td className="p-4"><div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                      <button type="button" aria-expanded={expandedStation === station.id} disabled={chargerSaving}
+                      <button type="button" aria-expanded={expandedStation === station.id}
+                        aria-label={`${expandedStation === station.id ? 'Ẩn' : 'Xem'} trụ tại ${station.name || station.id}`}
+                        title={expandedStation === station.id ? 'Ẩn trụ' : 'Xem trụ'}
+                        disabled={chargerSaving}
+                        onPointerEnter={event => {
+                          if (event.pointerType === 'mouse' && expandedStation !== station.id && !pairing && !newChargerCode.trim()) {
+                            toggleStation(station.id);
+                          }
+                        }}
                         onClick={() => toggleStation(station.id)}
-                        className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700 hover:bg-blue-100">
-                        {expandedStation === station.id ? 'Ẩn trụ' : 'Xem trụ'}
+                        className="inline-grid size-9 place-items-center rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-700">
+                        <ChevronDown size={19} aria-hidden="true"
+                          className={`transition-transform ${expandedStation === station.id ? 'rotate-180' : ''}`} />
                       </button>
                       <button aria-label="Sửa trạm" disabled={Boolean(saving)} onClick={() => selectStation(station)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
                         <Edit size={18} />
