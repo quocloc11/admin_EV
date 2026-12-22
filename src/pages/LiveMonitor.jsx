@@ -46,8 +46,11 @@ function Stat({ label, value }) {
   </div>;
 }
 
-function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyBusy, onDeviceKey, showSimulatedVoltage, onWifiSetup, onRename, onRemove }) {
+function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyBusy, onDeviceKey, onActivate, showSimulatedVoltage, onWifiSetup, onRename, onRemove }) {
   const [editing, setEditing] = useState(false);
+  const [activationOpen, setActivationOpen] = useState(false);
+  const [displayCode, setDisplayCode] = useState('');
+  const activationBusy = pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/activate';
   const [newCode, setNewCode] = useState('');
   const [wifiOpen, setWifiOpen] = useState(false);
   const [wifiRequested, setWifiRequested] = useState(false);
@@ -87,10 +90,10 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
         </div>
       </details>
       <div className="mt-auto flex flex-wrap items-start gap-2">
-        {commissioning && <BusyButton busy={keyBusy} busyLabel="Đang tạo mã…" disabled={Boolean(pending)}
-          onClick={() => onDeviceKey(charger)} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white">
+        {commissioning && <button type="button" aria-expanded={activationOpen} disabled={Boolean(pending)}
+          onClick={() => setActivationOpen(value => !value)} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white">
           Kích hoạt trụ
-        </BusyButton>}
+        </button>}
         <details className="ml-auto">
           <summary className="cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Thao tác</summary>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -115,6 +118,20 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
           </div>
         </details>
       </div>
+      {commissioning && activationOpen && <form className="space-y-2 rounded-xl border border-teal-200 bg-teal-50 p-3"
+        onSubmit={async event => {
+          event.preventDefault();
+          if (await onActivate(charger, displayCode)) setActivationOpen(false);
+        }}>
+        <label className="grid gap-1 text-sm font-semibold">Mã trên màn hình trụ
+          <input className={control} value={displayCode} onChange={event => setDisplayCode(event.target.value.toUpperCase())}
+            maxLength={14} placeholder="A1B2-C3D4-E5F6" autoComplete="off" required disabled={activationBusy} />
+        </label>
+        <p className="text-xs text-slate-600">Bật ESP32 và đợi màn hình hiện mã liên kết.</p>
+        <BusyButton type="submit" busy={activationBusy} busyLabel="Đang gửi…" disabled={Boolean(pending) ||
+          !/^[A-F0-9]{12}$/.test(displayCode.trim().replace(/-/g, ''))}
+          className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Kết nối trụ</BusyButton>
+      </form>}
       {editing && <form className="flex flex-wrap items-end gap-2" onSubmit={async event => {
         event.preventDefault();
         if (await onRename(charger, newCode.trim())) setEditing(false);
@@ -286,6 +303,10 @@ function StationDetail({ id, token, onUnauthorized }) {
       setRevision(value => value + 1);
       if (method === 'POST' && body?.code) { setCode(''); setAdding(false); }
       if (path.endsWith('/wifi-setup') || data?.pairingCode) return true;
+      if (path.endsWith('/activate')) {
+        setMessage('Đã nhận mã. Chờ ESP32 kết nối và báo Sẵn sàng.');
+        return true;
+      }
       setMessage(method === 'DELETE' ? 'Đã gỡ trụ khỏi vận hành.' : method === 'PATCH' && body?.code ? 'Đã cập nhật mã trụ.' : path.endsWith('/close-interrupted') ? 'Đã đóng phiên gián đoạn và giải phóng khóa tài khoản.' : path.endsWith('/device-key') ? 'Đã cấp khóa. Nạp cấu hình mới để trụ kết nối lại.' : path.endsWith('/cancel-unstarted') ? 'Đã hủy phiên chờ và giải phóng trụ.' : body?.code ? 'Đã thêm trụ vào trạm.' : method === 'POST' ? 'Đã gửi yêu cầu dừng. Chờ trụ xác nhận đã ngắt điện.' : 'Đã cập nhật chế độ bảo trì.');
       return true;
     } catch (error) {
@@ -295,6 +316,13 @@ function StationDetail({ id, token, onUnauthorized }) {
     } finally {
       setPending(null);
     }
+  }
+
+  async function activate(charger, deviceCode) {
+    const enableStation = station?.deviceProtocol !== 'v2';
+    if (enableStation && !await ask({ title: 'Kích hoạt trụ',
+      confirmLabel: 'Tiếp tục', description: 'Chỉ tiếp tục khi các trụ của trạm đã hỗ trợ phiên sạc qua ESP32.' })) return false;
+    return mutate('/admin/chargers/' + encodeURIComponent(charger.id) + '/activate', 'POST', { deviceCode, enableStation });
   }
 
   async function provision(charger) {
@@ -390,7 +418,7 @@ function StationDetail({ id, token, onUnauthorized }) {
               }
             }}
             onWifiSetup={path => mutate(path, 'POST')}
-            onDeviceKey={provision} keyBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + (charger.monitoringOnly ? '/device-key' : '/enrollment')}
+            onDeviceKey={provision} onActivate={activate} keyBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + (charger.monitoringOnly ? '/device-key' : '/enrollment')}
             maintenanceBusy={pending === '/admin/chargers/' + encodeURIComponent(charger.id) + '/maintenance'} showSimulatedVoltage={station?.billingScale > 1}
             onMaintenance={(chargerId, maintenance) => mutate('/admin/chargers/' + encodeURIComponent(chargerId) + '/maintenance', 'PATCH', { maintenance })} />)}
         </div>
