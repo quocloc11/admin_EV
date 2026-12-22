@@ -56,7 +56,7 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
   const wifiReady = charger.supportsWifiSetup && !charger.offline && charger.relayClosed === false &&
     !['charging', 'reserved'].includes(charger.status);
   const isMaintenance = charger.maintenance ?? charger.status === 'maintenance';
-  const commissioning = charger.status === 'pending_setup';
+  const commissioning = charger.status === 'pending_setup' || (charger.status === 'unknown' && !charger.lastSeenAt);
   const live = charger.source === 'device' && !charger.offline && charger.status !== 'offline';
   return (
     <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -68,7 +68,7 @@ function ChargingDevice({ charger, pending, maintenanceBusy, onMaintenance, keyB
             <p className="text-xs text-slate-600">{charger.lastSeenAt ? (live ? 'Đã kết nối · ' : 'Nhận tín hiệu lần cuối · ') + dateTime(charger.lastSeenAt) : ''}</p>
           </div>
         </div>
-        <Badge tone={chargerTone[charger.status]}>{chargerLabels[charger.status] || 'Chưa xác định'}</Badge>
+        <Badge tone={chargerTone[charger.status]}>{commissioning ? 'Chờ kích hoạt' : chargerLabels[charger.status] || 'Chưa xác định'}</Badge>
       </div>
       <details className="border-t border-slate-100 pt-3">
         <summary className="cursor-pointer text-sm font-semibold text-slate-700">Chi tiết trụ</summary>
@@ -298,7 +298,7 @@ function StationDetail({ id, token, onUnauthorized }) {
   }
 
   async function provision(charger) {
-    const enableStation = station?.deviceProtocol !== 'v2' && !charger?.monitoringOnly;
+    const enableStation = station?.deviceProtocol !== 'v2' && !charger.monitoringOnly;
     if (setup || enableStation || charger?.deviceManaged) {
       const details = [
         charger?.deviceManaged && (charger.monitoringOnly
@@ -310,11 +310,7 @@ function StationDetail({ id, token, onUnauthorized }) {
       if (!await ask({ title: charger?.monitoringOnly ? 'Đổi khóa ESP32' : 'Cấp mã ghép ESP32',
         confirmLabel: 'Xác nhận', danger: Boolean(charger?.deviceManaged), description: details })) return;
     }
-    if (charger) {
-      await mutate('/admin/chargers/' + encodeURIComponent(charger.id) + (charger.monitoringOnly ? '/device-key' : '/enrollment'), 'POST', { enableStation });
-    } else {
-      await mutate('/admin/stations/' + stationId + '/chargers', 'POST', { code: code.trim(), provision: 'pairing', enableStation });
-    }
+    await mutate('/admin/chargers/' + encodeURIComponent(charger.id) + (charger.monitoringOnly ? '/device-key' : '/enrollment'), 'POST', { enableStation });
   }
 
   async function stop(sessionId) {
@@ -369,14 +365,14 @@ function StationDetail({ id, token, onUnauthorized }) {
           className="rounded-xl border border-slate-200 bg-white p-3"
           onSubmit={event => {
             event.preventDefault();
-            if (code.trim()) provision();
+            if (code.trim()) mutate('/admin/stations/' + stationId + '/chargers', 'POST', { code: code.trim() });
           }}>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-slate-700">Mã trụ
               <input className={control} value={code} onChange={event => setCode(event.target.value)} placeholder="Mã trên tem trụ" maxLength={40} required />
             </label>
             <BusyButton type="submit" busy={pending === '/admin/stations/' + stationId + '/chargers'} busyLabel="Đang lưu trụ…" className="min-h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50"
-              disabled={Boolean(pending) || !code.trim()}>Tạo mã kích hoạt</BusyButton>
+              disabled={Boolean(pending) || !code.trim()}>Lưu trụ</BusyButton>
           </div>
         </form>}
         {setup && (setup.pairingCode
