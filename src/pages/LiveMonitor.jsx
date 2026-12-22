@@ -1,4 +1,3 @@
-import ChargerInstallationRequests from '../components/ChargerInstallationRequests';
 import PairingSetup from '../components/PairingSetup';
 import DeviceSetup from '../components/DeviceSetup';
 import { BusyButton, LoadingStatus } from '../components/Loading';
@@ -356,9 +355,6 @@ function StationDetail({ id, token, onUnauthorized }) {
 
       {(error || actionError) && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{actionError || error}</p>}
       {message && <p role="status" className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{message}</p>}
-
-      <ChargerInstallationRequests stationId={id} station={station} token={token} onUnauthorized={onUnauthorized}
-        onDecision={() => setRevision(value => value + 1)} />
 
       <section aria-labelledby="charging-devices" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

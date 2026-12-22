@@ -1,10 +1,10 @@
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
-import ChargerInstallationRequests from '../components/ChargerInstallationRequests';
+import PairingSetup from '../components/PairingSetup';
 import { BusyButton, LoadingStatus, Spinner } from '../components/Loading';
 import { useConfirm } from '../components/useConfirm';
 // src/pages/StationManager.jsx
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Filter, Trash2, Edit } from 'lucide-react';
 import { api } from '../services/api';
@@ -15,8 +15,21 @@ function StationPin({ position, onPick }) {
   return position ? <CircleMarker center={[position.latitude, position.longitude]} radius={8} /> : null;
 }
 
+const chargerStatus = {
+  available: 'Sẵn sàng', charging: 'Đang sạc', reserved: 'Chờ bắt đầu',
+  maintenance: 'Bảo trì', offline: 'Mất tín hiệu', faulted: 'Có lỗi', pending_setup: 'Chờ kích hoạt',
+};
+const reading = (value, unit) => Number.isFinite(value)
+  ? value.toLocaleString('vi-VN', { maximumFractionDigits: 4 }) + ' ' + unit : '—';
+
 const StationManager = ({ token, onUnauthorized }) => {
   const ask = useConfirm();
+  const [expandedStation, setExpandedStation] = useState(null);
+  const [newChargerCode, setNewChargerCode] = useState('');
+  const [chargerSaving, setChargerSaving] = useState(false);
+  const [chargerError, setChargerError] = useState('');
+  const [pairing, setPairing] = useState(null);
+  const chargerSubmission = useRef(false);
   const [stationName, setStationName] = useState('');
   const [location, setLocation] = useState('');
   const [addressResult, setAddressResult] = useState(null);
@@ -35,9 +48,43 @@ const StationManager = ({ token, onUnauthorized }) => {
   const { data, error } = useMonitor('/admin/stations', token, onUnauthorized, revision);
   const stations = data || [];
   const chargerInventory = useMonitor('/chargers', token, onUnauthorized, revision);
-  const chargerCounts = new Map();
+  const chargersByStation = new Map();
   for (const charger of chargerInventory.data || []) {
-    chargerCounts.set(charger.stationId, (chargerCounts.get(charger.stationId) || 0) + 1);
+    if (!chargersByStation.has(charger.stationId)) chargersByStation.set(charger.stationId, []);
+    chargersByStation.get(charger.stationId).push(charger);
+  }
+
+  function toggleStation(id) {
+    setExpandedStation(current => current === id ? null : id);
+    setNewChargerCode('');
+    setChargerError('');
+    setPairing(null);
+  }
+
+  async function addCharger(event, station) {
+    event.preventDefault();
+    const code = newChargerCode.trim();
+    if (!code || chargerSubmission.current) return;
+    chargerSubmission.current = true;
+    setChargerSaving(true);
+    setChargerError('');
+    try {
+      const enableStation = station.deviceProtocol !== 'v2';
+      if (enableStation && !await ask({ title: 'Thêm trụ dùng ESP32',
+        confirmLabel: 'Tạo trụ', description: 'Chỉ tiếp tục khi các thiết bị tại trạm đã hỗ trợ phiên sạc qua ESP32.' })) return;
+      const { data } = await api(`/admin/stations/${encodeURIComponent(station.id)}/chargers`, {
+        token, method: 'POST', body: { code, provision: 'pairing', enableStation },
+      });
+      setPairing(data);
+      setNewChargerCode('');
+      setRevision(value => value + 1);
+    } catch (error) {
+      if ([401, 403].includes(error.status)) onUnauthorized();
+      else setChargerError(error.message);
+    } finally {
+      chargerSubmission.current = false;
+      setChargerSaving(false);
+    }
   }
 
   function resetAddressSearch() {
@@ -133,8 +180,6 @@ const StationManager = ({ token, onUnauthorized }) => {
 
       {(error || mutationError) && <p role="alert" className="mb-4 text-red-700">{mutationError || error}</p>}
       <div className="space-y-4">
-        <ChargerInstallationRequests stations={stations} token={token} onUnauthorized={onUnauthorized}
-          onDecision={() => setRevision(value => value + 1)} />
         {/* Cột trái: Form thêm trạm */}
         {formOpen && <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
           <h2 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2">{editingId ? 'Sửa thông tin trạm' : 'Thêm trạm mới'}</h2>
@@ -247,11 +292,12 @@ const StationManager = ({ token, onUnauthorized }) => {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filteredStations.length > 0 ? filteredStations.map((station) => (
-                  <tr key={station.id} className="hover:bg-gray-50 transition-colors">
+                  <Fragment key={station.id}>
+                  <tr className="hover:bg-gray-50 transition-colors">
                     <td className="p-4 font-medium text-gray-800">{station.name || station.id}
                       {!station.name && <p className="text-xs font-normal text-slate-500">Chưa có tên trạm</p>}</td>
                     <td className="p-4 text-gray-600">{station.location || '—'}</td>
-                    <td className="p-4 text-gray-500 text-sm font-mono">{chargerInventory.data ? chargerCounts.get(station.id) || 0 : '—'}</td>
+                    <td className="p-4 text-gray-500 text-sm font-mono">{chargerInventory.data ? chargersByStation.get(station.id)?.length || 0 : '—'}</td>
                     <td className="p-4 whitespace-nowrap text-sm tabular-nums">{Number.isFinite(station.price_per_kwh)
                       ? station.price_per_kwh.toLocaleString('vi-VN') + ' ₫/kWh' : 'Chưa cấu hình'}</td>
                     <td className="p-4">
@@ -263,9 +309,11 @@ const StationManager = ({ token, onUnauthorized }) => {
                       </span>
                     </td>
                     <td className="p-4"><div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                      <Link to={`/admin/stations/${encodeURIComponent(station.id)}`} className="text-blue-600 hover:text-blue-800 text-sm font-bold bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors">
-                        Quản lý trụ
-                      </Link>
+                      <button type="button" aria-expanded={expandedStation === station.id} disabled={chargerSaving}
+                        onClick={() => toggleStation(station.id)}
+                        className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700 hover:bg-blue-100">
+                        {expandedStation === station.id ? 'Ẩn trụ' : 'Xem trụ'}
+                      </button>
                       <button aria-label="Sửa trạm" disabled={Boolean(saving)} onClick={() => selectStation(station)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
                         <Edit size={18} />
                       </button>
@@ -274,6 +322,41 @@ const StationManager = ({ token, onUnauthorized }) => {
                       </button></div>
                     </td>
                   </tr>
+                  {expandedStation === station.id && <tr><td colSpan={6} className="bg-slate-50 p-4">
+                    <section className="space-y-3" aria-label={`Trụ sạc tại ${station.name || station.id}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-semibold">Trụ sạc tại {station.name || station.id}</h3>
+                        <Link to={`/admin/stations/${encodeURIComponent(station.id)}`} className="text-sm font-semibold text-blue-700 underline">Quản lý trụ và phiên sạc</Link>
+                      </div>
+                      {chargerInventory.error && <p role="alert">{chargerInventory.error}</p>}
+                      {!chargerInventory.data && !chargerInventory.error && <LoadingStatus>Đang tải trụ…</LoadingStatus>}
+                      {chargerInventory.data && !chargersByStation.get(station.id)?.length && <p className="text-sm text-slate-600">Trạm chưa có trụ.</p>}
+                      <div className="grid gap-2 md:grid-cols-2">
+                        {chargersByStation.get(station.id)?.map(charger => <article key={charger.id} className="rounded-xl border border-slate-200 bg-white p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="font-semibold">{charger.code || charger.id}</h4>
+                            <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium">{chargerStatus[charger.status] || 'Chưa rõ trạng thái'}</span>
+                          </div>
+                          <dl className="mt-3 grid grid-cols-4 gap-2 text-sm">
+                            {[['Điện áp', charger.voltage, 'V'], ['Dòng điện', charger.current, 'A'], ['Công suất', charger.powerW, 'W'], ['Nhiệt độ', charger.temperature, '°C']].map(([label, value, unit]) =>
+                              <div key={label}><dt className="text-xs text-slate-600">{label}</dt><dd className="font-semibold">{reading(charger.offline ? null : value, unit)}</dd></div>)}
+                          </dl>
+                        </article>)}
+                      </div>
+                      <form className="flex flex-wrap items-end gap-2" onSubmit={event => addCharger(event, station)}>
+                        <label className="grid gap-1 text-sm font-medium">Mã trụ
+                          <input className="rounded-lg border border-slate-300 bg-white px-3 py-2" value={newChargerCode}
+                            onChange={event => setNewChargerCode(event.target.value)} maxLength={40} disabled={chargerSaving} required placeholder="Ví dụ TRU_01" />
+                        </label>
+                        <BusyButton type="submit" busy={chargerSaving} busyLabel="Đang tạo trụ…" disabled={!newChargerCode.trim()}
+                          className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Thêm trụ</BusyButton>
+                      </form>
+                      {chargerError && <p role="alert" className="text-sm text-rose-800">{chargerError}</p>}
+                      {pairing && <PairingSetup key={pairing.pairingCode} device={pairing}
+                        charger={chargersByStation.get(station.id)?.find(item => item.id === pairing.id)} onClose={() => setPairing(null)} />}
+                    </section>
+                  </td></tr>}
+                  </Fragment>
                 )) : (
                   <tr>
                     <td colSpan="6" className="p-8 text-center text-gray-500">{!data && !error ? <LoadingStatus className="justify-center">Đang tải trạm…</LoadingStatus> : 'Không tìm thấy trạm phù hợp.'}</td>

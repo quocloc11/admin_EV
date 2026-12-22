@@ -7,8 +7,39 @@ import { overloadTestStatus } from '../services/alertStatus';
 import { Link } from 'react-router-dom';
 import { describeUpdate, useMonitor } from '../services/useMonitor';
 
+const demoLimitKw = 7;
+
+function demoLoads() {
+  return Array.from({ length: 3 }, () => Math.round((2 + Math.random() * 7) * 100) / 100);
+}
+
+function SimulatedLoadPanel() {
+  const [loads, setLoads] = useState(demoLoads);
+  useEffect(() => {
+    const timer = setInterval(() => setLoads(demoLoads()), 2500);
+    return () => clearInterval(timer);
+  }, []);
+  const format = value => value.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return <section aria-label="Tải mô phỏng" className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+    <div>
+      <h2 className="font-bold">Tải mô phỏng</h2>
+      <p className="text-sm text-slate-700">Công suất ngẫu nhiên, cập nhật mỗi 2,5 giây. Ngưỡng mô phỏng {demoLimitKw} kW mỗi trụ.</p>
+    </div>
+    <div className="grid gap-2 sm:grid-cols-3">
+      {loads.map((load, index) => <div key={index} className="rounded-xl bg-white p-3">
+        <p className="text-sm font-medium">Trụ mô phỏng {index + 1}</p>
+        <p className="text-xl font-bold tabular-nums">{format(load)} kW</p>
+        <p className={load > demoLimitKw ? 'text-sm text-rose-800' : 'text-sm text-teal-800'}>
+          {load > demoLimitKw ? 'Vượt ngưỡng mô phỏng' : 'Trong ngưỡng mô phỏng'}
+        </p>
+      </div>)}
+    </div>
+  </section>;
+}
+
 export default function LoadBalancing({ token, onUnauthorized }) {
   const ask = useConfirm();
+  const [showDemo, setShowDemo] = useState(false);
   const [chargerId, setChargerId] = useState('');
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(false);
@@ -68,6 +99,11 @@ export default function LoadBalancing({ token, onUnauthorized }) {
       <h1 className="text-3xl font-bold">Giám sát tải sạc</h1>
       <p className="mt-2 text-sm text-slate-300">Theo dõi công suất đo tại từng trụ.</p>
     </header>
+    <button type="button" aria-pressed={showDemo} onClick={() => setShowDemo(value => !value)}
+      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold">
+      {showDemo ? 'Ẩn tải mô phỏng' : 'Hiện tải mô phỏng'}
+    </button>
+    {showDemo && <SimulatedLoadPanel />}
     {(data.error || stations.error) && <p role="alert">{data.error || stations.error}</p>}
     <p className="rounded-xl bg-white p-4"><strong>{powered.length ? total.toLocaleString('vi-VN', { maximumFractionDigits: 3 }) + ' W' : 'Chưa có số đo công suất'}</strong>
       {data.data ? ` · ${powered.length}/${chargers.length} trụ có số đo` : ''}</p>
