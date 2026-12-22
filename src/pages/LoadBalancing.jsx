@@ -7,30 +7,50 @@ import { overloadTestStatus } from '../services/alertStatus';
 import { Link } from 'react-router-dom';
 import { describeUpdate, useMonitor } from '../services/useMonitor';
 
-const demoLimitKw = 7;
+const defaultDemoLimitKw = 20;
 
-function demoLoads() {
-  return Array.from({ length: 3 }, () => Math.round((2 + Math.random() * 7) * 100) / 100);
+function demoLoads(limit) {
+  return Array.from({ length: 3 }, () => Math.round(limit * (0.65 + Math.random() * 0.7) * 100) / 100);
 }
 
 function SimulatedLoadPanel() {
-  const [loads, setLoads] = useState(demoLoads);
+  const [limit, setLimit] = useState(defaultDemoLimitKw);
+  const [draftLimit, setDraftLimit] = useState(String(defaultDemoLimitKw));
+  const [loads, setLoads] = useState(() => demoLoads(defaultDemoLimitKw));
   useEffect(() => {
-    const timer = setInterval(() => setLoads(demoLoads()), 2500);
+    const timer = setInterval(() => setLoads(demoLoads(limit)), 2500);
     return () => clearInterval(timer);
-  }, []);
-  const format = value => value.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }, [limit]);
+  const format = value => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+
+  function applyLimit(event) {
+    event.preventDefault();
+    const next = Number(draftLimit);
+    if (!Number.isSafeInteger(next) || next < 1 || next > 1000) return;
+    setLimit(next);
+    setLoads(demoLoads(next));
+  }
+
   return <section aria-label="Tải mô phỏng" className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-    <div>
-      <h2 className="font-bold">Tải mô phỏng</h2>
-      <p className="text-sm text-slate-700">Công suất ngẫu nhiên, cập nhật mỗi 2,5 giây. Ngưỡng mô phỏng {demoLimitKw} kW mỗi trụ.</p>
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 className="font-bold">Tải mô phỏng</h2>
+        <p className="text-sm text-slate-700">Số ngẫu nhiên mỗi 2,5 giây. Quá tải khi công suất lớn hơn {format(limit)} kW mỗi trụ.</p>
+      </div>
+      <form onSubmit={applyLimit} className="flex items-end gap-2">
+        <label className="grid gap-1 text-sm font-semibold">Ngưỡng quá tải (kW)
+          <input type="number" min={1} max={1000} step={1} required value={draftLimit}
+            onChange={event => setDraftLimit(event.target.value)} className="w-32 rounded-lg border border-slate-300 bg-white px-3 py-2" />
+        </label>
+        <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Áp dụng</button>
+      </form>
     </div>
     <div className="grid gap-2 sm:grid-cols-3">
       {loads.map((load, index) => <div key={index} className="rounded-xl bg-white p-3">
         <p className="text-sm font-medium">Trụ mô phỏng {index + 1}</p>
         <p className="text-xl font-bold tabular-nums">{format(load)} kW</p>
-        <p className={load > demoLimitKw ? 'text-sm text-rose-800' : 'text-sm text-teal-800'}>
-          {load > demoLimitKw ? 'Vượt ngưỡng mô phỏng' : 'Trong ngưỡng mô phỏng'}
+        <p className={load > limit ? 'text-sm font-semibold text-rose-800' : 'text-sm text-teal-800'}>
+          {load > limit ? 'Quá tải mô phỏng' : 'Trong ngưỡng mô phỏng'}
         </p>
       </div>)}
     </div>

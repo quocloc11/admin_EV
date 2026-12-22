@@ -41,6 +41,7 @@ const StationManager = ({ token, onUnauthorized }) => {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [revision, setRevision] = useState(0);
+  const [stationNotice, setStationNotice] = useState('');
   const [mutationError, setMutationError] = useState('');
   const [saving, setSaving] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -98,6 +99,7 @@ const StationManager = ({ token, onUnauthorized }) => {
 
   function selectStation(station) {
     resetAddressSearch();
+    setStationNotice('');
     setFormOpen(Boolean(station));
     setEditingId(station?.id ?? null);
     setStationName(station?.name ?? '');
@@ -153,7 +155,10 @@ const StationManager = ({ token, onUnauthorized }) => {
     const body = { name: stationName, location, ...(chosenAddress ? {
       latitude: chosenAddress.latitude, longitude: chosenAddress.longitude,
     } : {}), ...(price !== '' ? { price_per_kwh: Number(price) } : {}) };
-    if (await save(path, { method: editingId ? 'PUT' : 'POST', body })) selectStation(null);
+    if (await save(path, { method: editingId ? 'PUT' : 'POST', body })) {
+      selectStation(null);
+      setStationNotice(editingId ? 'Đã lưu thông tin trạm.' : 'Đã tạo trạm. Rê chuột vào mũi tên cạnh tên trạm để xem hoặc thêm trụ.');
+    }
   }
 
   async function handleDelete(id) {
@@ -178,6 +183,7 @@ const StationManager = ({ token, onUnauthorized }) => {
           onClick={() => { selectStation(null); setFormOpen(true); }}>Thêm trạm</button>
       </header>
 
+      {stationNotice && <p role="status" className="mb-4 rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{stationNotice}</p>}
       {(error || mutationError) && <p role="alert" className="mb-4 text-red-700">{mutationError || error}</p>}
       <div className="space-y-4">
         {/* Cột trái: Form thêm trạm */}
@@ -185,11 +191,11 @@ const StationManager = ({ token, onUnauthorized }) => {
           <h2 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2">{editingId ? 'Sửa thông tin trạm' : 'Thêm trạm mới'}</h2>
           <form onSubmit={handleSave} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Tên Trạm</label>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Tên trạm</label>
               <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={stationName} onChange={(e) => setStationName(e.target.value)} required placeholder="VD: Trạm Sạc C1" />
             </div>
             <div>
-              <label htmlFor="station-address" className="block text-sm font-semibold text-gray-700 mb-1">Địa chỉ lắp đặt</label>
+              <label htmlFor="station-address" className="block text-sm font-semibold text-gray-700 mb-1">Địa chỉ trạm</label>
               <div className="flex gap-2">
                 <input id="station-address" type="text" className="min-w-0 flex-1 rounded-lg border border-gray-300 p-2.5 focus:ring-2 focus:ring-blue-500 outline-none"
                   value={location} onChange={event => { resetAddressSearch(); setLocation(event.target.value); }}
@@ -234,13 +240,13 @@ const StationManager = ({ token, onUnauthorized }) => {
                   <StationPin position={chosenAddress} onPick={setChosenAddress} />
                 </MapContainer>
               </div>}
-              <p className="mt-1 text-xs text-slate-600">Tìm rồi chọn địa chỉ đúng trong danh sách. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">© OpenStreetMap</a></p>
+              <p className="mt-1 text-xs text-slate-600">Có thể tìm địa chỉ hoặc chọn vị trí trên bản đồ. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">© OpenStreetMap</a></p>
             </div>
             <label className="block">Đơn giá (VND/kWh)
               <input type="number" min="1" step="1" className="w-full rounded border p-2" value={price} onChange={e => setPrice(e.target.value)} />
             </label>
             <BusyButton type="submit" disabled={Boolean(saving) || lookingUpAddress || Boolean(mapCenter && !chosenAddress) || Boolean(addressResult?.matches?.length)} busy={Boolean(saving && saving.method !== 'DELETE')} busyLabel="Đang lưu trạm…" className="w-full rounded-lg bg-blue-600 py-3 font-bold text-white">
-              {editingId ? 'Lưu thông tin' : 'Tạo trạm'}
+              {editingId ? 'Lưu thay đổi' : 'Lưu trạm'}
             </BusyButton>
             <button type="button" onClick={() => selectStation(null)} className="rounded-lg border border-slate-200 px-4 py-2">Hủy</button>
           </form>
@@ -294,22 +300,9 @@ const StationManager = ({ token, onUnauthorized }) => {
                 {filteredStations.length > 0 ? filteredStations.map((station) => (
                   <Fragment key={station.id}>
                   <tr className="hover:bg-gray-50 transition-colors">
-                    <td className="p-4 font-medium text-gray-800">{station.name || station.id}
-                      {!station.name && <p className="text-xs font-normal text-slate-500">Chưa có tên trạm</p>}</td>
-                    <td className="p-4 text-gray-600">{station.location || '—'}</td>
-                    <td className="p-4 text-gray-500 text-sm font-mono">{chargerInventory.data ? chargersByStation.get(station.id)?.length || 0 : '—'}</td>
-                    <td className="p-4 whitespace-nowrap text-sm tabular-nums">{Number.isFinite(station.price_per_kwh)
-                      ? station.price_per_kwh.toLocaleString('vi-VN') + ' ₫/kWh' : 'Chưa cấu hình'}</td>
-                    <td className="p-4">
-                      <span className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${station.status === 'Active' ? 'bg-green-100 text-green-700' :
-                          station.status === 'Overloaded' ? 'bg-orange-100 text-orange-700' :
-                            'bg-red-100 text-red-700'
-                        }`}>
-                        {({ Active: 'Active', Maintenance: 'Bảo trì', Overloaded: 'Quá tải', Damaged: 'Đang lỗi' })[station.status] || 'Chưa rõ'}
-                      </span>
-                    </td>
-                    <td className="p-4"><div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                      <button type="button" aria-expanded={expandedStation === station.id}
+                    <td className="p-4 font-medium text-gray-800">
+                      <div className="flex items-center gap-2">
+                        <button type="button" aria-expanded={expandedStation === station.id}
                         aria-label={`${expandedStation === station.id ? 'Ẩn' : 'Xem'} trụ tại ${station.name || station.id}`}
                         title={expandedStation === station.id ? 'Ẩn trụ' : 'Xem trụ'}
                         disabled={chargerSaving}
@@ -323,6 +316,22 @@ const StationManager = ({ token, onUnauthorized }) => {
                         <ChevronDown size={19} aria-hidden="true"
                           className={`transition-transform ${expandedStation === station.id ? 'rotate-180' : ''}`} />
                       </button>
+                        <span>{station.name || station.id}</span>
+                      </div>
+                    </td>
+                    <td className="p-4 text-gray-600">{station.location || '—'}</td>
+                    <td className="p-4 text-gray-500 text-sm font-mono">{chargerInventory.data ? chargersByStation.get(station.id)?.length || 0 : '—'}</td>
+                    <td className="p-4 whitespace-nowrap text-sm tabular-nums">{Number.isFinite(station.price_per_kwh)
+                      ? station.price_per_kwh.toLocaleString('vi-VN') + ' ₫/kWh' : 'Chưa cấu hình'}</td>
+                    <td className="p-4">
+                      <span className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${station.status === 'Active' ? 'bg-green-100 text-green-700' :
+                          station.status === 'Overloaded' ? 'bg-orange-100 text-orange-700' :
+                            'bg-red-100 text-red-700'
+                        }`}>
+                        {({ Active: 'Active', Maintenance: 'Bảo trì', Overloaded: 'Quá tải', Damaged: 'Đang lỗi' })[station.status] || 'Chưa rõ'}
+                      </span>
+                    </td>
+                    <td className="p-4"><div className="flex items-center justify-center gap-2 whitespace-nowrap">
                       <button aria-label="Sửa trạm" disabled={Boolean(saving)} onClick={() => selectStation(station)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
                         <Edit size={18} />
                       </button>
