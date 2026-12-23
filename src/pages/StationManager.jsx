@@ -352,8 +352,8 @@ const StationManager = ({ token, onUnauthorized }) => {
                             <h4 className="font-semibold">{charger.code || charger.id}</h4>
                             <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium">{charger.status === 'unknown' && !charger.lastSeenAt ? 'Chưa ghép thiết bị' : chargerStatus[charger.status] || 'Chưa rõ trạng thái'}</span>
                           </div>
-                          <dl className="mt-3 grid grid-cols-4 gap-2 text-sm">
-                            {[['Điện áp', charger.voltage, 'V'], ['Dòng điện', charger.current, 'A'], ['Công suất', charger.powerW, 'W'], ['Nhiệt độ', charger.temperature, '°C']].map(([label, value, unit]) =>
+                          <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
+                            {[['Điện áp', charger.voltage, 'V'], ['Dòng điện', charger.current, 'A'], ['Công suất', charger.powerW, 'W']].map(([label, value, unit]) =>
                               <div key={label}><dt className="text-xs text-slate-600">{label}</dt><dd className="font-semibold">{reading(charger.offline ? null : value, unit)}</dd></div>)}
                           </dl>
                         </article>)}
